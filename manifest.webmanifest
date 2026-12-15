@@ -1,0 +1,11 @@
+{
+ "name":"HEARTBEAT 心聲節拍",
+ "short_name":"心聲節拍",
+ "lang":"zh-HK",
+ "start_url":"./",
+ "scope":"./",
+ "display":"standalone",
+ "theme_color":"#faf7ef",
+ "background_color":"#faf7ef",
+ "icons":[{"src":"./branding/icon.png","sizes":"512x512","type":"image/png"},{"src":"./branding/small.png","sizes":"192x192","type":"image/png"}]
+}
