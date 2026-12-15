@@ -14,9 +14,13 @@ export class Player {
     sources = [];
     band;
     output;
+    ceiling;
     origin = 0;
     kit;
     music;
+    lead;
+    end = 0;
+    voices = new Set();
     latency = 0;
     muted = false;
     generation = 0;
@@ -33,17 +37,19 @@ export class Player {
     }
     load(id, ctx) {
         if (!this.cache.has(id)) {
-            const pair = Promise.all(['theme', 'band'].map(async (part) => {
+            const stems = Promise.all(['theme', 'band', 'lead'].map(async (part) => {
                 const response = await fetch(`./audio/${id}-${part}.wav`);
                 if (!response.ok)
                     throw Error('Track missing');
                 const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
-                if (Math.abs(buffer.duration - originalLength) > .01)
+                const last = chart(id).at(-1);
+                const expected = part === 'lead' ? last.clip + last.length : originalLength;
+                if (Math.abs(buffer.duration - expected) > .01)
                     throw Error('Incomplete track');
                 return buffer;
             }));
-            this.cache.set(id, pair);
-            pair.catch(() => { if (this.cache.get(id) === pair)
+            this.cache.set(id, stems);
+            stems.catch(() => { if (this.cache.get(id) === stems)
                 this.cache.delete(id); });
         }
         return this.cache.get(id);
@@ -70,22 +76,63 @@ export class Player {
     }
     practice(id) {
         this.stop();
+        const ticket = this.generation;
         try {
             const { ctx, resume } = this.open();
             resume.catch(() => { });
             this.output = ctx.createGain();
             this.output.connect(ctx.destination);
             this.output.gain.value = this.muted ? 0 : 1;
-            for (const [i, midi] of [67, 71, 74].entries())
-                this.kit.prepare(id, i, midi);
+            for (const n of chart(id).slice(0, 3))
+                this.kit.prepare(id, n.lane, n.midi);
+            this.end = Infinity;
+            this.load(id, ctx).then(stems => {
+                if (this.generation === ticket)
+                    this.lead = stems[2];
+            }).catch(() => { }); // Practice can still use the three short tactile accents.
         }
         catch {
             this.stop();
         }
     }
-    strike(id, lane, midi) {
-        if (!this.muted && this.output)
-            this.kit?.play(id, lane, midi, this.output, this.music);
+    // The attack responds on contact. For an early tap the pitched voice lands
+    // on the grid. A late tap plays immediately, keeping its original pitch.
+    strike(id, n, practice = false) {
+        if (!this.output || this.muted)
+            return;
+        this.kit?.play(id, n.lane, n.midi, this.output, this.lead?.duration ? .27 : 1);
+        this.voice(n, practice ? this.context.currentTime : this.origin + n.time, 1);
+    }
+    accompany(notes, offset) {
+        for (const n of notes) {
+            if (n.time >= offset)
+                this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
+        }
+    }
+    voice(n, at, level) {
+        const ctx = this.context;
+        if (!ctx || !this.output || !this.lead)
+            return;
+        const when = Math.max(at, ctx.currentTime);
+        const length = Math.min(this.end - when, n.length);
+        if (length < .005)
+            return;
+        const node = ctx.createBufferSource();
+        node.buffer = this.lead;
+        const volume = ctx.createGain();
+        const gain = volume.gain;
+        gain.setValueAtTime(level, when);
+        gain.setValueAtTime(level, when + length - Math.min(.085, length * .4));
+        gain.linearRampToValueAtTime(0, when + length);
+        node.connect(volume);
+        volume.connect(this.output);
+        this.voices.add(node);
+        node.onended = () => {
+            this.voices.delete(node);
+            node.disconnect();
+            volume.disconnect();
+        };
+        node.start(when, n.clip, length);
     }
     // Call directly from a trusted gesture, before any asynchronous UI work.
     async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength) {
@@ -93,19 +140,32 @@ export class Player {
         const ticket = this.generation;
         try {
             const { ctx, resume } = this.open();
-            const [, buffers] = await within(Promise.all([resume, this.load(id, ctx)]), 6000);
+            const [, buffers] = await within(Promise.all([resume, this.load(id, ctx)]), 18000);
             if (ticket !== this.generation)
                 return false;
             if (ctx.state !== 'running')
                 throw Error('Audio interrupted');
             this.output = ctx.createGain();
-            this.output.connect(ctx.destination);
+            // Guard against overlapping early/late attacks. No compressor look-ahead.
+            if (ctx.createWaveShaper) {
+                const ceiling = this.ceiling = ctx.createWaveShaper();
+                ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+                    const x = i / 1024 - 1;
+                    if (Math.abs(x) <= .86)
+                        return x;
+                    return Math.sign(x) * (.86 + .13 * Math.tanh((Math.abs(x) - .86) / .13));
+                });
+                this.output.connect(ceiling);
+                ceiling.connect(ctx.destination);
+            }
+            else
+                this.output.connect(ctx.destination);
             if (!preview) {
                 for (const n of chart(id))
                     this.kit.prepare(id, n.lane, n.midi);
             }
             this.music = ctx.createGain();
-            this.music.gain.value = preview ? 1 : .82;
+            this.music.gain.value = .88;
             this.music.connect(this.output);
             this.band = ctx.createGain();
             this.band.connect(this.music);
@@ -115,6 +175,8 @@ export class Player {
             this.origin = start - offset;
             this.audioClock = true;
             const length = preview ? 10 : seconds - offset;
+            this.lead = buffers[2];
+            this.end = start + length;
             const gain = this.output.gain;
             gain.value = this.muted ? 0 : 1;
             if (preview || offset > 0) {
@@ -132,7 +194,7 @@ export class Player {
                 if (span <= 1e-7)
                     continue;
                 const when = start + Math.max(0, part.at - offset);
-                buffers.forEach((buf, i) => {
+                buffers.slice(0, 2).forEach((buf, i) => {
                     const node = ctx.createBufferSource();
                     node.buffer = buf;
                     const destination = i ? this.band : this.music;
@@ -153,6 +215,12 @@ export class Player {
                     this.sources.push(node);
                     node.start(when, part.from + skip, span);
                 });
+            }
+            if (preview) {
+                for (const n of chart(id)) {
+                    if (n.time >= offset && n.time < offset + length)
+                        this.voice(n, this.origin + n.time, 1);
+                }
             }
             if (restUntil > offset)
                 this.rest(restUntil);
@@ -182,8 +250,16 @@ export class Player {
         }
         this.sources = [];
         this.kit?.stop();
+        for (const node of this.voices) {
+            node.stop();
+            node.disconnect();
+        }
+        this.voices.clear();
+        this.lead = undefined;
         this.music?.disconnect();
         this.music = undefined;
+        this.ceiling?.disconnect();
+        this.ceiling = undefined;
         this.output?.disconnect();
         this.band?.disconnect();
         this.output = this.band = undefined;

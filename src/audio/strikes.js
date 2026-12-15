@@ -55,7 +55,7 @@ export class StrikeKit {
         buffer.getChannelData(0).set(data);
         this.sounds.set(key, buffer);
     }
-    play(song, lane, midi, out, music) {
+    play(song, lane, midi, out, level) {
         const ctx = this.ctx, now = ctx.currentTime;
         const buffer = this.sounds.get(song + '-' + lane + '-' + midi);
         if (!buffer || ctx.state !== 'running')
@@ -64,15 +64,12 @@ export class StrikeKit {
         this.stop();
         const node = ctx.createBufferSource();
         node.buffer = buffer;
-        node.connect(out);
+        const gain = ctx.createGain();
+        gain.gain.value = level;
+        node.connect(gain);
+        gain.connect(out);
         this.active.add(node);
         node.onended = () => { node.disconnect(); this.active.delete(node); };
-        if (music) {
-            const g = music.gain;
-            g.cancelScheduledValues(now);
-            g.setTargetAtTime(.48, now, .0006);
-            g.setTargetAtTime(.82, now + .022, .034);
-        }
         node.start(now);
     }
     stop() {

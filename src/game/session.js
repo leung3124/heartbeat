@@ -5,6 +5,7 @@ export const unlockAt = (seconds) => ({ rest: Math.round(seconds / 3), share: Ma
 export class Session {
     track;
     notes;
+    shared = new Set();
     seconds;
     unlock;
     restLength;
@@ -46,8 +47,11 @@ export class Session {
         this.used[action] = t;
         const candidates = this.future(action, t);
         const removed = candidates.filter((_, i) => action === 'rest' ? i % 3 !== 2 : i % 2 === 0);
-        for (const note of removed)
+        for (const note of removed) {
             note.removed = true;
+            if (action === 'share')
+                this.shared.add(note);
+        }
         return removed.length;
     }
     get reflection() {

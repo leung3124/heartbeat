@@ -2,7 +2,7 @@ import { install, checkCache } from './offline.js';
 import * as screens from '../components/screens.js';
 import { state as s } from './state.js';
 import { Player } from '../audio/player.js';
-import { tracks, lanes, bpm } from '../tracks/index.js';
+import { tracks, lanes, bpm, chart } from '../tracks/index.js';
 import { bindTime } from '../components/time.js';
 import { Session } from '../game/session.js';
 import { icon } from '../components/icons.js';
@@ -115,14 +115,14 @@ function board(practice) {
     const timers = [], presses = [];
     roads.forEach(road => road.querySelector('.hit').innerHTML = icon('tick') + '合拍');
     pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
-    function feedback(i, midi) {
+    function feedback(i, note) {
         const pad = pads[i], road = roads[i];
         pad.classList.add('down');
         clearTimeout(presses[i]);
         presses[i] = window.setTimeout(() => pad.classList.remove('down'), 105);
-        if (midi === undefined)
+        if (!note)
             return;
-        player.strike(s.selected.id, i, midi);
+        player.strike(s.selected.id, note, practice);
         road.classList.add('success');
         clearTimeout(timers[i]);
         timers[i] = window.setTimeout(() => road.classList.remove('success'), 320);
@@ -156,6 +156,7 @@ function practice() {
     stop();
     player.practice(s.selected.id);
     const view = board(true);
+    const intro = chart(s.selected.id).slice(0, 3);
     get('skip').onclick = () => start();
     let sample, lane = 0, begin = 0, ready = false;
     const demo = () => {
@@ -175,7 +176,7 @@ function practice() {
     };
     tap = i => {
         const hit = i === lane && ready;
-        view.feedback(i, hit ? [67, 71, 74][i] : undefined);
+        view.feedback(i, hit ? intro[lane] : undefined);
         if (!hit)
             return;
         cancelAnimationFrame(frame);
@@ -228,6 +229,8 @@ async function start(resume = false) {
         return;
     if (document.hidden)
         return pause();
+    if (resume)
+        player.accompany(game.notes.filter(n => n.hit || game.shared.has(n)), s.offset);
     const view = board(false);
     get('pause').onclick = pause;
     const notes = game.notes.map(n => ({ n, el: view.chip(n.lane, n.task) }));
@@ -255,14 +258,16 @@ async function start(resume = false) {
                 return;
             if (key === 'rest')
                 player.rest(t + game.restLength);
-            message = key === 'rest' ? '休息一下，慢慢呼吸。' : `有人幫你分擔了 ${count} 件事。`;
+            else
+                player.accompany(game.shared, t);
+            message = key === 'rest' ? '休息一下，慢慢呼吸。' : `有人分擔了 ${count} 件事，跟你一起演奏。`;
             until = t + (key === 'rest' ? Math.min(4.6, game.restLength * .8) : 3);
             updateAction(key, t);
         };
     }
     tap = i => {
         const note = game.tap(i, player.time);
-        view.feedback(i, note?.midi);
+        view.feedback(i, note);
         if (note)
             notes.find(pair => pair.n === note).el.hidden = true;
     };
@@ -278,7 +283,7 @@ async function start(resume = false) {
             updateAction(key, t);
         setText(cue, t < until ? message :
             player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
-                t < game.unlock.rest * .8 ? '音符到達橫線時，輕按下方對應按鈕' :
+                t < game.unlock.rest * .8 ? '音符到達橫線時，按鍵奏出旋律' :
                     t < game.unlock.rest ? '要做的事漸漸多了' :
                         t < game.unlock.share && !game.used.rest ? '需要時，可以按「休息一下」' :
                             t >= game.unlock.share && t < game.seconds * 23 / 30 && !game.used.share ? '試試「請人幫忙」，一起分擔' :
