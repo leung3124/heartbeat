@@ -1,5 +1,5 @@
 // Keep both backing tracks running on the song clock. Between cues the band
-// belongs to the most recent hit, rest or shared part. A quiet beat always
+// belongs to the most recent hit or shared part. A quiet beat always
 // survives so a player can find the next entrance without a restart.
 export class PerformanceMix {
     ctx;

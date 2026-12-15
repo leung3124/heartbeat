@@ -187,7 +187,7 @@ function practice() {
         sample.remove();
         buttons('.pad')[lane].classList.remove('prompt');
         lane++;
-        get('cue').textContent = lane === 3 ? '準備好了！遊戲中也可以休息或請人幫忙。' : '合拍！試試下一個音符。';
+        get('cue').textContent = lane === 3 ? '準備好了！遊戲中可以按「請人幫忙」。' : '合拍！試試下一個音符。';
         const token = s.token;
         if (lane < 3)
             setTimeout(() => { if (token === s.token)
@@ -226,7 +226,7 @@ async function start(resume = false) {
         s.offset = 0;
     }
     const game = s.session;
-    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds, game.notes);
+    const loading = player.start(s.selected.id, s.offset, false, game.seconds, game.notes);
     screen('loading', screens.pause(true));
     if (!await loading)
         return;
@@ -242,32 +242,26 @@ async function start(resume = false) {
     const cue = get('cue');
     const secs = get('seconds');
     let message = '', until = -1;
-    const actions = ['rest', 'share'];
+    const help = get('share');
+    const status = help.querySelector('span');
     const setText = (el, str) => { if (el.textContent !== str)
         el.textContent = str; };
-    function updateAction(key, t) {
-        const button = get(key);
-        const wait = game.unlock[key] - t;
-        button.disabled = !game.available(key, t);
-        const used = game.used[key];
-        setText(button.querySelector('span'), used !== undefined ? (key === 'rest' && t < used + game.restLength ? '休息中' : '已使用') :
-            wait > 0 ? `${Math.ceil(wait)} 秒後` : button.disabled ? '已安頓' : '可使用');
+    function updateHelp(t) {
+        const wait = game.unlock - t;
+        help.disabled = !game.available(t);
+        help.classList.toggle('joined', game.shared.size > 0);
+        setText(status, game.shared.size ? `拍檔分擔 ${game.shared.size} 個音符` :
+            wait > 0 ? `${Math.ceil(wait)} 秒後可用` : help.disabled ? '已安頓' : '可使用一次');
     }
-    for (const key of actions) {
-        get(key).onclick = () => {
-            const t = player.time;
-            const count = game.activate(key, t);
-            if (!count)
-                return;
-            if (key === 'rest')
-                player.rest(t + game.restLength, game.notes);
-            else
-                player.accompany(game.shared, t);
-            message = key === 'rest' ? '休息一下，慢慢呼吸。' : `有人分擔了 ${count} 件事，跟你一起演奏。`;
-            until = t + (key === 'rest' ? Math.min(4.6, game.restLength * .8) : 3);
-            updateAction(key, t);
-        };
-    }
+    help.onclick = () => {
+        const t = player.time;
+        if (!game.share(t))
+            return;
+        player.accompany(game.shared, t);
+        message = '拍檔加入了！一起分擔，喘口氣。';
+        until = t + 3;
+        updateHelp(t);
+    };
     tap = i => {
         const at = player.time;
         const note = game.tap(i, at);
@@ -283,15 +277,13 @@ async function start(resume = false) {
         progress.value = game.seconds - t;
         setText(secs, Math.ceil(game.seconds - t) + ' 秒');
         meter.value = game.load(t);
-        for (const key of actions)
-            updateAction(key, t);
+        updateHelp(t);
         setText(cue, t < until ? message :
             player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
-                t < game.unlock.rest * .8 ? '音符到線時，跟拍按下對應按鍵' :
-                    t < game.unlock.rest ? '要做的事漸漸多了' :
-                        t < game.unlock.share && !game.used.rest ? '需要時，可以按「休息一下」' :
-                            t >= game.unlock.share && t < game.seconds * 23 / 30 && !game.used.share ? '試試「請人幫忙」，一起分擔' :
-                                '跟着自己的節奏，慢慢來');
+                t < game.unlock * .8 ? '音符到線時，跟拍按下對應按鍵' :
+                    t < game.unlock ? '要做的事漸漸多了' :
+                        !help.disabled && t < game.seconds * 23 / 30 ? '需要時，可以按「請人幫忙」' :
+                            '跟着自己的節奏，慢慢來');
         for (const { n, el } of notes) {
             const left = n.time - t;
             const hide = n.hit || n.removed || left > s.selected.travel || left < -s.selected.window;

@@ -13,7 +13,6 @@ export class Player {
     context;
     cache = new Map();
     sources = [];
-    band;
     output;
     ceiling;
     origin = 0;
@@ -144,7 +143,7 @@ export class Player {
         node.start(when, n.clip + elapsed, length);
     }
     // Call directly from a trusted gesture, before any asynchronous UI work.
-    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength, notes) {
+    async start(id, offset = 0, preview = false, seconds = originalLength, notes) {
         this.stop();
         const ticket = this.generation;
         try {
@@ -176,7 +175,6 @@ export class Player {
             this.music = ctx.createGain();
             this.music.gain.value = .88;
             this.music.connect(this.output);
-            this.band = ctx.createGain();
             const start = ctx.currentTime + .07;
             // Keep the judgement line on the audible beat when the device reports latency.
             this.latency = Math.min(.25, Math.max(0, ctx.outputLatency || 0));
@@ -184,7 +182,6 @@ export class Player {
             this.audioClock = true;
             if (!preview)
                 this.mix = new PerformanceMix(ctx, this.origin, start, notes ?? roundChart(id, seconds), this.latency, this.music);
-            this.band.connect(this.mix?.rhythm ?? this.music);
             const length = preview ? 10 : seconds - offset;
             this.lead = buffers[2];
             this.end = start + length;
@@ -208,9 +205,9 @@ export class Player {
                 buffers.slice(0, 2).forEach((buf, i) => {
                     const node = ctx.createBufferSource();
                     node.buffer = buf;
-                    const destination = i ? this.band : (this.mix?.harmony ?? this.music);
+                    const destination = (i ? this.mix?.rhythm : this.mix?.harmony) ?? this.music;
                     if (pieces.length > 1) {
-                        // Local envelopes soften splice edges independently of mute and rest.
+                        // Local envelopes soften splice edges independently of mute.
                         const envelope = ctx.createGain();
                         const level = envelope.gain;
                         level.setValueAtTime(0, when);
@@ -233,8 +230,6 @@ export class Player {
                         this.voice(n, this.origin + n.time, 1);
                 }
             }
-            if (restUntil > offset)
-                this.rest(restUntil);
         }
         catch {
             if (ticket !== this.generation)
@@ -243,15 +238,6 @@ export class Player {
             this.origin = wall() - offset;
         }
         return true;
-    }
-    rest(until, relieved = []) {
-        this.mix?.include(relieved.filter(n => n.removed));
-        if (!this.band)
-            return;
-        const now = this.context.currentTime;
-        const gain = this.band.gain;
-        gain.setTargetAtTime(.065, now, .06);
-        gain.setTargetAtTime(1, Math.max(now, this.origin + until), .16);
     }
     stop() {
         ++this.generation;
@@ -275,7 +261,6 @@ export class Player {
         this.ceiling?.disconnect();
         this.ceiling = undefined;
         this.output?.disconnect();
-        this.band?.disconnect();
-        this.output = this.band = undefined;
+        this.output = undefined;
     }
 }

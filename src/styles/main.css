@@ -146,9 +146,10 @@ meter::-moz-meter-bar {background:#aa5e22}
 .pad.down {transition:none}
 .pad.prompt {outline:4px solid var(--ink); outline-offset:2px}
 .actions,.practice-actions {gap:20px; padding-top:3vh; justify-content:center}
-.actions button {height:clamp(68px,10vh,94px); flex:1; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
+.actions button {height:clamp(68px,10vh,94px); flex:1; max-width:540px; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
 .actions span {font-size:18px; margin-left:12px; font-weight:550}
 .actions button:disabled {background:#eeeee7; color:#545f5e; border-color:#d3d6ce}
+.actions button.joined:disabled {background:#d8eee3; color:#174f42; border-color:#82b9a5}
 .practice-actions .primary {min-height:66px}
 .paused,.loading {justify-content:center; align-items:center; text-align:center; gap:4.2vh}
 @media(max-height:730px) {

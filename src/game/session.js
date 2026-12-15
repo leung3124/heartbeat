@@ -1,21 +1,18 @@
 import { workload } from './workload.js';
 import { roundChart, roundTime, originalLength } from '../tracks/arrangement.js';
 import { result } from './score.js';
-export const unlockAt = (seconds) => ({ rest: Math.round(seconds / 3), share: Math.round(seconds / 2) });
+export const unlockAt = (seconds) => Math.round(seconds / 3);
 export class Session {
     track;
     notes;
     shared = new Set();
     seconds;
     unlock;
-    restLength;
     get score() { return result(this.notes); }
-    used = {};
     constructor(track, seconds = originalLength) {
         this.track = track;
         this.seconds = roundTime(seconds);
         this.unlock = unlockAt(this.seconds);
-        this.restLength = Math.min(5.5, this.seconds * .2);
         this.notes = roundChart(track.id, this.seconds);
     }
     tap(lane, t) {
@@ -31,36 +28,31 @@ export class Session {
     load(t) {
         const tasks = this.notes.filter(n => n.lane !== 2 && !n.removed && n.time <= t).length;
         const scale = originalLength / this.seconds;
-        return workload(t * scale, tasks * scale, Number(this.used.rest !== undefined), Number(this.used.share !== undefined));
+        return workload(t * scale, tasks * scale, this.shared.size > 0);
     }
-    available(action, t) {
-        return this.used[action] === undefined && t >= this.unlock[action] && t < this.seconds
-            && this.future(action, t).length > 0;
+    canShare(note, t) {
+        // Leave cues already in the player's timing window in their hands.
+        return note.lane !== 2 && !note.hit && !note.removed && note.time > t + this.track.window;
     }
-    future(action, t) {
-        return this.notes.filter(n => !n.hit && !n.removed && n.time > t + .12 &&
-            (action === 'rest' ? n.time < t + this.restLength : n.lane !== 2));
+    available(t) {
+        return !this.shared.size && t >= this.unlock && t < this.seconds
+            && this.notes.some(n => this.canShare(n, t));
     }
-    activate(action, t) {
-        if (!this.available(action, t))
+    share(t) {
+        if (!this.available(t))
             return 0;
-        this.used[action] = t;
-        const candidates = this.future(action, t);
-        const removed = candidates.filter((_, i) => action === 'rest' ? i % 3 !== 2 : i % 2 === 0);
-        for (const note of removed) {
+        const duties = this.notes.filter(n => this.canShare(n, t));
+        for (const [i, note] of duties.entries()) {
+            if (i % 2)
+                continue;
             note.removed = true;
-            if (action === 'share')
-                this.shared.add(note);
+            this.shared.add(note);
         }
-        return removed.length;
+        return this.shared.size;
     }
     get reflection() {
-        if (this.used.rest && this.used.share)
-            return '留點時間給自己，也有人一起分擔。';
-        if (this.used.rest)
-            return '你留了一點時間給自己。休息也是一種需要。';
-        if (this.used.share)
-            return '有人一起分擔，照顧的路上多了一份支持。';
+        if (this.shared.size)
+            return '有人一起分擔，你也有空間喘口氣，照顧自己。';
         return '照顧別人，也可以留點時間給自己，請身邊的人分擔。';
     }
 }

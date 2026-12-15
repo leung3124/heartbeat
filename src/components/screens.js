@@ -56,7 +56,6 @@ export function board(track, practice, seconds) {
   </div>
   ${practice ? `<div class="practice-actions"><button class="secondary" id="skip">跳過教學${icon('next')}</button>${primary}</div>` :
         `<div class="actions">
-    <button id="rest" disabled>${icon('cup')}休息一下<span></span></button>
     <button id="share" disabled>${icon('people')}請人幫忙<span></span></button>
   </div>`}`;
 }
@@ -65,7 +64,7 @@ export function pause(loading) {
     ${loading ? '' : `<button class="primary" id="resume">${icon('play')}繼續遊戲</button>`}${homeButton}`;
 }
 export function rules(track, seconds, review) {
-    const { rest, share } = unlockAt(seconds);
+    const share = unlockAt(seconds);
     return `<header><h1>遊戲規則</h1>${review ? '<button class="secondary" id="back-result">返回結果</button>' : homeButton}</header>
     <div class="story">
       <div class="cover">
@@ -74,15 +73,15 @@ export function rules(track, seconds, review) {
       </div>
       <section class="guide-copy">
         <h2>體驗照顧者的一天</h2>
-        <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。試試停一停，或找人一起分擔。</p>
+        <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。有人一起分擔，就能喘口氣。</p>
         <ul>
           <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
-          <li>${icon('cup')}<div><b>休息一下 · 第 ${rest} 秒起</b>音符減少，伴奏變輕，讓自己喘口氣。</div></li>
-          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>有人分擔照顧工作和家務，也會接奏部分旋律。</div></li>
+          <li>${icon('family')}<div><b>留意生活負荷</b>照顧工作和家務愈多，負荷愈重。漏拍不會增加負荷。</div></li>
+          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可按一次，拍檔會接奏部分音符，減輕負荷。</div></li>
         </ul>
       </section>
     </div>
-    <div class="scoring">正拍、合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
+    <div class="scoring">正拍、合拍和拍檔接奏的音符都計分。滿分 100 分，按總分配對樂隊角色。</div>
     <nav class="rule-actions">${review ? '<button id="return-result" class="primary">查看本局結果</button>' : `<button id="practice" class="secondary">${icon('note')}先練習</button>${primary}`}</nav>`;
 }
 export function finish(game) {
@@ -93,7 +92,7 @@ export function finish(game) {
       <section class="result-copy">
         <div class="summary">${game.track.name}　·　${game.seconds} 秒</div>
         <div class="total">總分 <strong id="points">${points}</strong> / 100</div>
-        <div class="breakdown">合拍 ${hits} 個 ＋ 休息及分擔 ${relieved} 個 ／ 共 ${total} 個音符</div>
+        <div class="breakdown">你演奏 ${hits} 個 ＋ 拍檔分擔 ${relieved} 個 ／ 共 ${total} 個音符</div>
         <h2>你的樂隊角色　<span id="musician">${musician.name}</span></h2>
         <p class="lyric">${musician.line}</p>
         <div class="meaning">分數只記錄這局的節拍，不能衡量照顧能力。</div>

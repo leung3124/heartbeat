@@ -12,7 +12,6 @@ const paths = {
     family: '<path d="M12 21 3.7 13A5.9 5.9 0 1 1 12 4.8 5.9 5.9 0 1 1 20.3 13Z"/><path d="M8 12h8m-4-4v8"/>',
     bag: '<path d="M4 8h16l1 13H3zM8 11V6a4 4 0 0 1 8 0v5"/>',
     leaf: '<path d="M4.5 18C-1 6 14 6 20.5 3c1 13-5 20-16 15ZM3 21l11-11"/>',
-    cup: '<path d="M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 10h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2"/>',
     people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20q0-6 7-6t7 6M16 5a3.5 3.5 0 0 1 0 6m2 3q4 1 4 6"/>',
     note: '<path d="M9 17V6l11-2v11M9 10l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5" fill="currentColor"/>',
     headphones: '<path d="M3 15v-3a9 9 0 1 1 18 0v3M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/>'
