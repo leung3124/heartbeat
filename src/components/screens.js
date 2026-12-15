@@ -50,8 +50,8 @@ export function board(track, practice, seconds) {
   ${practice ? '' : `<div class="load">生活負荷 <meter aria-label="模擬生活負荷" min="0" max="100" value="16"></meter></div>`}</div>
   <div class="lanes">
     ${lanes.map((lane, i) => `<div class="lane lane${i}">
-      <div class="runway" aria-hidden="true"><span class="guide">${icon(lane.icon)}</span><span class="hit"></span></div>
-      <button class="pad" aria-keyshortcuts="${['A', 'S', 'D'][i]}">${icon(lane.icon)}${lane.label}</button>
+      <div class="runway" aria-hidden="true"><span class="guide">${icon(lane.icon)}</span><span class="hit"></span><span class="partner-hit">${icon('tick')}拍檔接奏</span></div>
+      <button class="pad" aria-keyshortcuts="${['A', 'S', 'D'][i]}">${icon(lane.icon)}${icon('tap')}${lane.label}</button>
     </div>`).join('')}
   </div>
   ${practice ? `<div class="practice-actions"><button class="secondary" id="skip">跳過教學${icon('next')}</button>${primary}</div>` :
@@ -77,7 +77,7 @@ export function rules(track, seconds, review) {
         <ul>
           <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
           <li>${icon('family')}<div><b>留意生活負荷</b>照顧工作和家務愈多，負荷愈重。漏拍不會增加負荷。</div></li>
-          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可按一次，拍檔會接奏部分音符，減輕負荷。</div></li>
+          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可按一次。標有「拍檔」的音符由他接奏，你毋須按。</div></li>
         </ul>
       </section>
     </div>

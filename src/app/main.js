@@ -115,6 +115,9 @@ function board(practice) {
     const timers = [], presses = [];
     const badges = roads.map(road => road.querySelector('.hit'));
     const tick = icon('tick');
+    function partnerBeat(lane, active) {
+        roads[lane].classList.toggle('assisting', active);
+    }
     pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
     function feedback(i, note, at) {
         const pad = pads[i], road = roads[i];
@@ -144,7 +147,7 @@ function board(practice) {
         roads[lane].append(el);
         return el;
     }
-    return { feedback, chip, pulse };
+    return { feedback, chip, pulse, partnerBeat };
 }
 function rules(review = false) {
     stop();
@@ -243,22 +246,46 @@ async function start(resume = false) {
     const secs = get('seconds');
     let message = '', until = -1;
     const help = get('share');
-    const status = help.querySelector('span');
+    let status = help.querySelector('span');
     const setText = (el, str) => { if (el.textContent !== str)
         el.textContent = str; };
     function updateHelp(t) {
-        const wait = game.unlock - t;
         help.disabled = !game.available(t);
-        help.classList.toggle('joined', game.shared.size > 0);
-        setText(status, game.shared.size ? `拍檔分擔 ${game.shared.size} 個音符` :
-            wait > 0 ? `${Math.ceil(wait)} 秒後可用` : help.disabled ? '已安頓' : '可使用一次');
+        if (!game.shared.size) {
+            const wait = game.unlock - t;
+            setText(status, wait > 0 ? `${Math.ceil(wait)} 秒後可用` : help.disabled ? '已安頓' : '可使用一次');
+            return;
+        }
+        if (!help.classList.contains('joined')) {
+            help.classList.add('joined');
+            help.innerHTML = '<i class="partner-face" aria-hidden="true"></i>拍檔合奏<span></span>';
+            status = help.querySelector('span');
+            for (const { n, el } of notes)
+                if (n.removed) {
+                    el.classList.add('partner');
+                    el.innerHTML = '<i class="partner-face"></i>拍檔<b>' + n.task + '</b>';
+                }
+        }
+        // Derive both the pad and the progress from the audible clock, including on resume.
+        let count = 0, active = -1;
+        for (const n of game.shared) {
+            if (n.time > t)
+                break;
+            count++;
+            if (t - n.time < .32)
+                active = n.lane;
+        }
+        view.partnerBeat(0, active === 0);
+        view.partnerBeat(1, active === 1);
+        help.classList.toggle('playing', active !== -1);
+        setText(status, `已接奏 ${count} / ${game.shared.size} 拍`);
     }
     help.onclick = () => {
         const t = player.time;
         if (!game.share(t))
             return;
         player.accompany(game.shared, t);
-        message = '拍檔加入了！一起分擔，喘口氣。';
+        message = '拍檔來分擔了，金色音符不用按。';
         until = t + 3;
         updateHelp(t);
     };
@@ -283,16 +310,16 @@ async function start(resume = false) {
                 t < game.unlock * .8 ? '音符到線時，跟拍按下對應按鍵' :
                     t < game.unlock ? '要做的事漸漸多了' :
                         !help.disabled && t < game.seconds * 23 / 30 ? '需要時，可以按「請人幫忙」' :
-                            '跟着自己的節奏，慢慢來');
+                            game.shared.size ? '「拍檔」自動演奏，其餘由你跟拍' : '跟着自己的節奏，慢慢來');
         for (const { n, el } of notes) {
             const left = n.time - t;
-            const hide = n.hit || n.removed || left > s.selected.travel || left < -s.selected.window;
+            const hide = n.hit || left > s.selected.travel || (n.removed ? left <= 0 : left < -s.selected.window);
             if (el.hidden !== hide)
                 el.hidden = hide;
             if (!hide) {
                 el.style.top = `${85 - 76 * Math.max(0, left) / s.selected.travel}%`;
                 // Keep the scoring window generous, but signal the musical attack itself.
-                el.classList.toggle('near', left <= .065);
+                el.classList.toggle('near', !n.removed && left <= .065);
             }
         }
         frame = requestAnimationFrame(render);

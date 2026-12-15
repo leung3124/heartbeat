@@ -149,7 +149,26 @@ meter::-moz-meter-bar {background:#aa5e22}
 .actions button {height:clamp(68px,10vh,94px); flex:1; max-width:540px; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
 .actions span {font-size:18px; margin-left:12px; font-weight:550}
 .actions button:disabled {background:#eeeee7; color:#545f5e; border-color:#d3d6ce}
-.actions button.joined:disabled {background:#d8eee3; color:#174f42; border-color:#82b9a5}
+.actions button.joined:disabled {background:#fff1c6; color:#51330b; border-color:#b07517}
+.joined span {font-variant-numeric:tabular-nums; font-size:clamp(18px,2vw,23px)}
+.partner-face {flex:none; width:1.55em; height:1.55em; border-radius:50%; background:#ffe196 url(../../artwork/keys.jpg) 34% 0 / 235% no-repeat; border:2px solid white}
+.joined .partner-face {width:2.1em; height:2.1em}
+.playing .partner-face {box-shadow:0 0 0 4px #b07517}
+.chip.partner,.partner-hit {background:#ffdc76; color:#51330b; border:2px solid #92580c; border-radius:14px}
+.chip.partner {padding:.14em .55em .14em .18em; gap:.3em}
+.chip.partner b {padding-left:.35em; border-left:2px solid #b07517}
+.partner-hit {position:absolute; display:none; align-items:center; gap:.18em; left:50%; top:85%; transform:translate(-50%,-50%); font-size:clamp(20px,2.3vw,28px); padding:.32em .6em; font-weight:700; white-space:nowrap; box-shadow:0 0 0 4px white; z-index:3}
+.pad svg:nth-child(2),.assisting + .pad svg:first-child {display:none}
+.assisting + .pad svg:nth-child(2) {display:block; color:#ffdc76}
+.assisting + .pad {box-shadow:inset 0 0 0 5px #ffdc76; animation:partnerPress .3s ease-out}
+.assisting .partner-hit {display:flex; animation:pop .32s ease-out both}
+@keyframes partnerPress {0% {transform:translateY(4px) scale(.97)} 100% {transform:none}}
+@media(max-width:740px) {
+  .chip.partner,.partner-hit {font-size:clamp(15px,4.1vw,18px); padding:5px; gap:3px}
+  .chip.partner .partner-face,.partner-hit svg {display:none}
+  .chip.partner b {padding-left:3px}
+  .joined .partner-face {width:1.65em; height:1.65em}
+}
 .practice-actions .primary {min-height:66px}
 .paused,.loading {justify-content:center; align-items:center; text-align:center; gap:4.2vh}
 @media(max-height:730px) {

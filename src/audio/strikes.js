@@ -39,8 +39,34 @@ export function strikeSamples(rate, lane, midi, song) {
         data[i] *= .52 / peak;
     return data;
 }
+// A short electric-key answer. The octave tine, beating partials and
+// damped hammer give the partner a separate voice even on mono speakers.
+export function partnerSamples(rate, midi) {
+    const frequency = 440 * 2 ** ((midi - 69) / 12);
+    const data = new Float32Array(Math.ceil(rate * .44));
+    for (let i = 0; i < data.length; i++) {
+        const t = i / rate, phase = 2 * Math.PI * frequency * t;
+        const hammer = Math.sin(phase * 3.91) * Math.exp(-62 * t);
+        const tine = Math.sin(phase * 2 + .8 * hammer) + .35 * Math.sin(phase * 2.009);
+        const body = .7 * Math.sin(phase) + .25 * Math.sin(phase * 3.005) * Math.exp(-16 * t);
+        const attack = Math.min(1, t / .002), release = Math.min(1, (.44 - t) / .065);
+        data[i] = .19 * (body + .85 * tine + .6 * hammer) * attack * release * Math.exp(-7.5 * t);
+    }
+    return data;
+}
 export class StrikeKit {
     ctx;
+    keys = new Map();
+    partner(midi) {
+        const cached = this.keys.get(midi);
+        if (cached)
+            return cached;
+        const data = partnerSamples(this.ctx.sampleRate, midi);
+        const buffer = this.ctx.createBuffer(1, data.length, this.ctx.sampleRate);
+        buffer.getChannelData(0).set(data);
+        this.keys.set(midi, buffer);
+        return buffer;
+    }
     sounds = new Map();
     active = new Set();
     constructor(ctx) {

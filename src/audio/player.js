@@ -16,6 +16,7 @@ export class Player {
     output;
     ceiling;
     origin = 0;
+    offset = 0;
     kit;
     music;
     mix;
@@ -28,7 +29,9 @@ export class Player {
     audioClock = false;
     onInterrupt = () => { };
     get time() {
-        return (this.audioClock ? this.context.currentTime - this.latency : wall()) - this.origin;
+        // The scheduled restart and hardware latency must never rewind the display.
+        const time = (this.audioClock ? this.context.currentTime - this.latency : wall()) - this.origin;
+        return Math.max(this.offset, time);
     }
     get silent() { return !this.audioClock; }
     setMute(muted) {
@@ -111,20 +114,30 @@ export class Player {
     accompany(notes, offset) {
         const pending = Array.from(notes).filter(n => n.time >= offset);
         this.mix?.include(pending);
-        for (const n of pending)
-            this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
+        for (const n of pending) {
+            const at = this.origin + n.time;
+            this.voice(n, at, n.hit ? 1 : .72);
+            // A resumed early player hit still belongs to the player.
+            if (!n.hit && this.kit && this.output) {
+                this.playClip(this.kit.partner(n.midi), at, 0, .44, 1);
+            }
+        }
     }
     voice(n, at, level) {
+        if (this.lead)
+            this.playClip(this.lead, at, n.clip, n.length, level);
+    }
+    playClip(buffer, at, clip, duration, level) {
         const ctx = this.context;
-        if (!ctx || !this.output || !this.lead)
+        if (!ctx || !this.output)
             return;
         const when = Math.max(at, ctx.currentTime);
         const elapsed = when - at;
-        const length = Math.min(this.end - when, n.length - elapsed);
+        const length = Math.min(this.end - when, duration - elapsed);
         if (length < .005)
             return;
         const node = ctx.createBufferSource();
-        node.buffer = this.lead;
+        node.buffer = buffer;
         const volume = ctx.createGain();
         const gain = volume.gain;
         gain.setValueAtTime(elapsed > .001 ? 0 : level, when);
@@ -140,11 +153,12 @@ export class Player {
             node.disconnect();
             volume.disconnect();
         };
-        node.start(when, n.clip + elapsed, length);
+        node.start(when, clip + elapsed, length);
     }
     // Call directly from a trusted gesture, before any asynchronous UI work.
     async start(id, offset = 0, preview = false, seconds = originalLength, notes) {
         this.stop();
+        this.offset = offset;
         const ticket = this.generation;
         try {
             const { ctx, resume } = this.open();
@@ -169,8 +183,11 @@ export class Player {
             else
                 this.output.connect(ctx.destination);
             if (!preview) {
-                for (const n of chart(id))
+                for (const n of chart(id)) {
                     this.kit.prepare(id, n.lane, n.midi);
+                    if (n.lane !== 2)
+                        this.kit.partner(n.midi);
+                }
             }
             this.music = ctx.createGain();
             this.music.gain.value = .88;
