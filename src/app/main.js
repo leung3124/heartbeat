@@ -113,9 +113,10 @@ function board(practice) {
     const pads = buttons('.pad');
     const roads = [...app.querySelectorAll('.runway')];
     const timers = [], presses = [];
-    roads.forEach(road => road.querySelector('.hit').innerHTML = icon('tick') + '合拍');
+    const badges = roads.map(road => road.querySelector('.hit'));
+    const tick = icon('tick');
     pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
-    function feedback(i, note) {
+    function feedback(i, note, at) {
         const pad = pads[i], road = roads[i];
         pad.classList.add('down');
         clearTimeout(presses[i]);
@@ -123,6 +124,8 @@ function board(practice) {
         if (!note)
             return;
         player.strike(s.selected.id, note, practice);
+        const exact = at !== undefined && Math.abs(at - note.time) <= .085;
+        badges[i].innerHTML = tick + (exact ? '正拍' : '合拍');
         road.classList.add('success');
         clearTimeout(timers[i]);
         timers[i] = window.setTimeout(() => road.classList.remove('success'), 320);
@@ -223,7 +226,7 @@ async function start(resume = false) {
         s.offset = 0;
     }
     const game = s.session;
-    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds);
+    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds, game.notes);
     screen('loading', screens.pause(true));
     if (!await loading)
         return;
@@ -257,7 +260,7 @@ async function start(resume = false) {
             if (!count)
                 return;
             if (key === 'rest')
-                player.rest(t + game.restLength);
+                player.rest(t + game.restLength, game.notes);
             else
                 player.accompany(game.shared, t);
             message = key === 'rest' ? '休息一下，慢慢呼吸。' : `有人分擔了 ${count} 件事，跟你一起演奏。`;
@@ -266,8 +269,9 @@ async function start(resume = false) {
         };
     }
     tap = i => {
-        const note = game.tap(i, player.time);
-        view.feedback(i, note);
+        const at = player.time;
+        const note = game.tap(i, at);
+        view.feedback(i, note, at);
         if (note)
             notes.find(pair => pair.n === note).el.hidden = true;
     };
@@ -283,7 +287,7 @@ async function start(resume = false) {
             updateAction(key, t);
         setText(cue, t < until ? message :
             player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
-                t < game.unlock.rest * .8 ? '音符到達橫線時，按鍵奏出旋律' :
+                t < game.unlock.rest * .8 ? '音符到線時，跟拍按下對應按鍵' :
                     t < game.unlock.rest ? '要做的事漸漸多了' :
                         t < game.unlock.share && !game.used.rest ? '需要時，可以按「休息一下」' :
                             t >= game.unlock.share && t < game.seconds * 23 / 30 && !game.used.share ? '試試「請人幫忙」，一起分擔' :

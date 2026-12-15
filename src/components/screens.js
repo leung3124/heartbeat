@@ -46,7 +46,7 @@ export function board(track, practice, seconds) {
     <div class="progress">${icon('time')}<span id="seconds">${seconds} 秒</span><progress value="${seconds}" max="${seconds}" aria-label="剩餘時間"></progress></div>
     <nav>${sound()}<button id="pause" class="secondary">${icon('pause')}暫停</button></nav>`}
   </header>
-  <div class="cue"><h2 id="cue" role="status">音符到達橫線時，按鍵奏出旋律</h2>
+  <div class="cue"><h2 id="cue" role="status">音符到線時，跟拍按下對應按鍵</h2>
   ${practice ? '' : `<div class="load">生活負荷 <meter aria-label="模擬生活負荷" min="0" max="100" value="16"></meter></div>`}</div>
   <div class="lanes">
     ${lanes.map((lane, i) => `<div class="lane lane${i}">
@@ -76,13 +76,13 @@ export function rules(track, seconds, review) {
         <h2>體驗照顧者的一天</h2>
         <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。試試停一停，或找人一起分擔。</p>
         <ul>
-          <li>${icon('note')}<div><b>你來演奏主旋律</b>音符到達橫線時，按下對應按鈕，彈出這個音。</div></li>
+          <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
           <li>${icon('cup')}<div><b>休息一下 · 第 ${rest} 秒起</b>音符減少，伴奏變輕，讓自己喘口氣。</div></li>
           <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>有人分擔照顧工作和家務，也會接奏部分旋律。</div></li>
         </ul>
       </section>
     </div>
-    <div class="scoring">合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
+    <div class="scoring">正拍、合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
     <nav class="rule-actions">${review ? '<button id="return-result" class="primary">查看本局結果</button>' : `<button id="practice" class="secondary">${icon('note')}先練習</button>${primary}`}</nav>`;
 }
 export function finish(game) {

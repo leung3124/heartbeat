@@ -1,6 +1,7 @@
+import { PerformanceMix } from './performance.js';
 import { StrikeKit } from './strikes.js';
 import { chart } from '../tracks/index.js';
-import { originalLength, arrange } from '../tracks/arrangement.js';
+import { originalLength, arrange, roundChart } from '../tracks/arrangement.js';
 const wall = () => performance.now() / 1000;
 function within(promise, ms) {
     let handle;
@@ -18,6 +19,7 @@ export class Player {
     origin = 0;
     kit;
     music;
+    mix;
     lead;
     end = 0;
     voices = new Set();
@@ -95,33 +97,40 @@ export class Player {
             this.stop();
         }
     }
-    // The attack responds on contact. For an early tap the pitched voice lands
-    // on the grid. A late tap plays immediately, keeping its original pitch.
+    // A late tap joins the written note in progress instead of shifting the
+    // melody late. The contact accent remains immediate even on early inputs.
     strike(id, n, practice = false) {
-        if (!this.output || this.muted)
+        if (!this.output)
+            return;
+        if (!practice)
+            this.mix?.include([n]);
+        if (this.muted)
             return;
         this.kit?.play(id, n.lane, n.midi, this.output, this.lead?.duration ? .27 : 1);
         this.voice(n, practice ? this.context.currentTime : this.origin + n.time, 1);
     }
     accompany(notes, offset) {
-        for (const n of notes) {
-            if (n.time >= offset)
-                this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
-        }
+        const pending = Array.from(notes).filter(n => n.time >= offset);
+        this.mix?.include(pending);
+        for (const n of pending)
+            this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
     }
     voice(n, at, level) {
         const ctx = this.context;
         if (!ctx || !this.output || !this.lead)
             return;
         const when = Math.max(at, ctx.currentTime);
-        const length = Math.min(this.end - when, n.length);
+        const elapsed = when - at;
+        const length = Math.min(this.end - when, n.length - elapsed);
         if (length < .005)
             return;
         const node = ctx.createBufferSource();
         node.buffer = this.lead;
         const volume = ctx.createGain();
         const gain = volume.gain;
-        gain.setValueAtTime(level, when);
+        gain.setValueAtTime(elapsed > .001 ? 0 : level, when);
+        if (elapsed > .001)
+            gain.linearRampToValueAtTime(level, when + Math.min(.004, length * .2));
         gain.setValueAtTime(level, when + length - Math.min(.085, length * .4));
         gain.linearRampToValueAtTime(0, when + length);
         node.connect(volume);
@@ -132,10 +141,10 @@ export class Player {
             node.disconnect();
             volume.disconnect();
         };
-        node.start(when, n.clip, length);
+        node.start(when, n.clip + elapsed, length);
     }
     // Call directly from a trusted gesture, before any asynchronous UI work.
-    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength) {
+    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength, notes) {
         this.stop();
         const ticket = this.generation;
         try {
@@ -168,12 +177,14 @@ export class Player {
             this.music.gain.value = .88;
             this.music.connect(this.output);
             this.band = ctx.createGain();
-            this.band.connect(this.music);
             const start = ctx.currentTime + .07;
             // Keep the judgement line on the audible beat when the device reports latency.
             this.latency = Math.min(.25, Math.max(0, ctx.outputLatency || 0));
             this.origin = start - offset;
             this.audioClock = true;
+            if (!preview)
+                this.mix = new PerformanceMix(ctx, this.origin, start, notes ?? roundChart(id, seconds), this.latency, this.music);
+            this.band.connect(this.mix?.rhythm ?? this.music);
             const length = preview ? 10 : seconds - offset;
             this.lead = buffers[2];
             this.end = start + length;
@@ -197,7 +208,7 @@ export class Player {
                 buffers.slice(0, 2).forEach((buf, i) => {
                     const node = ctx.createBufferSource();
                     node.buffer = buf;
-                    const destination = i ? this.band : this.music;
+                    const destination = i ? this.band : (this.mix?.harmony ?? this.music);
                     if (pieces.length > 1) {
                         // Local envelopes soften splice edges independently of mute and rest.
                         const envelope = ctx.createGain();
@@ -233,7 +244,8 @@ export class Player {
         }
         return true;
     }
-    rest(until) {
+    rest(until, relieved = []) {
+        this.mix?.include(relieved.filter(n => n.removed));
         if (!this.band)
             return;
         const now = this.context.currentTime;
@@ -256,6 +268,8 @@ export class Player {
         }
         this.voices.clear();
         this.lead = undefined;
+        this.mix?.stop();
+        this.mix = undefined;
         this.music?.disconnect();
         this.music = undefined;
         this.ceiling?.disconnect();
