@@ -1,0 +1,298 @@
+name: Release HEARTBEAT 6.4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v64.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all changes against the tested V6.4 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply - <<'PATCH'
+          --- a/index.html
+          +++ b/index.html
+          @@ -10,5 +10,5 @@
+           <link rel="apple-touch-icon" href="./branding/icon.png">
+           <link rel="manifest" href="./manifest.webmanifest">
+          -<title>HEARTBEAT 心聲節拍 · V6.3 Community Edition</title>
+          +<title>HEARTBEAT 心聲節拍 · V6.4 Community Edition</title>
+           <link rel="stylesheet" href="./src/styles/main.css">
+           </head>
+          --- a/src/app/main.js
+          +++ b/src/app/main.js
+          @@ -114,7 +114,8 @@
+               const roads = [...app.querySelectorAll('.runway')];
+               const timers = [], presses = [];
+          -    roads.forEach(road => road.querySelector('.hit').innerHTML = icon('tick') + '合拍');
+          +    const badges = roads.map(road => road.querySelector('.hit'));
+          +    const tick = icon('tick');
+               pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
+          -    function feedback(i, note) {
+          +    function feedback(i, note, at) {
+                   const pad = pads[i], road = roads[i];
+                   pad.classList.add('down');
+          @@ -124,4 +125,6 @@
+                       return;
+                   player.strike(s.selected.id, note, practice);
+          +        const exact = at !== undefined && Math.abs(at - note.time) <= .085;
+          +        badges[i].innerHTML = tick + (exact ? '正拍' : '合拍');
+                   road.classList.add('success');
+                   clearTimeout(timers[i]);
+          @@ -224,5 +227,5 @@
+               }
+               const game = s.session;
+          -    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds);
+          +    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds, game.notes);
+               screen('loading', screens.pause(true));
+               if (!await loading)
+          @@ -258,5 +261,5 @@
+                           return;
+                       if (key === 'rest')
+          -                player.rest(t + game.restLength);
+          +                player.rest(t + game.restLength, game.notes);
+                       else
+                           player.accompany(game.shared, t);
+          @@ -267,6 +270,7 @@
+               }
+               tap = i => {
+          -        const note = game.tap(i, player.time);
+          -        view.feedback(i, note);
+          +        const at = player.time;
+          +        const note = game.tap(i, at);
+          +        view.feedback(i, note, at);
+                   if (note)
+                       notes.find(pair => pair.n === note).el.hidden = true;
+          @@ -284,5 +288,5 @@
+                   setText(cue, t < until ? message :
+                       player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
+          -                t < game.unlock.rest * .8 ? '音符到達橫線時，按鍵奏出旋律' :
+          +                t < game.unlock.rest * .8 ? '音符到線時，跟拍按下對應按鍵' :
+                               t < game.unlock.rest ? '要做的事漸漸多了' :
+                                   t < game.unlock.share && !game.used.rest ? '需要時，可以按「休息一下」' :
+          --- /dev/null
+          +++ b/src/audio/performance.js
+          @@ -0,0 +1,66 @@
+          +// Keep both backing tracks running on the song clock. Between cues the band
+          +// belongs to the most recent hit, rest or shared part. A quiet beat always
+          +// survives so a player can find the next entrance without a restart.
+          +export class PerformanceMix {
+          +    ctx;
+          +    origin;
+          +    harmony;
+          +    rhythm;
+          +    covered = new Set();
+          +    times;
+          +    grace;
+          +    constructor(ctx, origin, start, notes, latency, music) {
+          +        this.ctx = ctx;
+          +        this.origin = origin;
+          +        this.harmony = ctx.createGain();
+          +        this.rhythm = ctx.createGain();
+          +        this.harmony.connect(music);
+          +        this.rhythm.connect(music);
+          +        this.times = notes.map(n => n.time);
+          +        // Never run into the next eighth note even on high-latency devices.
+          +        this.grace = Math.min(.105, latency + .045);
+          +        for (const n of notes)
+          +            if (n.hit || n.removed)
+          +                this.covered.add(n.time);
+          +        this.schedule(start, true);
+          +    }
+          +    include(notes) {
+          +        let changed = false;
+          +        for (const n of notes) {
+          +            if (!this.covered.has(n.time)) {
+          +                this.covered.add(n.time);
+          +                changed = true;
+          +            }
+          +        }
+          +        if (changed)
+          +            this.schedule(this.ctx.currentTime, false);
+          +    }
+          +    schedule(now, initial) {
+          +        // Unplayed notes leave a little time for the device to report the tap.
+          +        // Rebuild only future transitions. Holding a run of hits causes no dips.
+          +        let open = true;
+          +        const changes = [];
+          +        for (const time of this.times) {
+          +            const played = this.covered.has(time);
+          +            const at = this.origin + time + (played ? 0 : this.grace);
+          +            if (at <= now)
+          +                open = played;
+          +            else if (played !== (changes.at(-1)?.open ?? open))
+          +                changes.push({ at, open: played });
+          +        }
+          +        for (const [gain, floor] of [[this.harmony.gain, 0], [this.rhythm.gain, .18]]) {
+          +            if (initial)
+          +                gain.setValueAtTime(open ? 1 : floor, now);
+          +            else {
+          +                gain.cancelScheduledValues(now);
+          +                gain.setTargetAtTime(open ? 1 : floor, now, open ? .004 : .021);
+          +            }
+          +            for (const step of changes)
+          +                gain.setTargetAtTime(step.open ? 1 : floor, step.at, step.open ? .004 : .021);
+          +        }
+          +    }
+          +    stop() {
+          +        this.harmony.disconnect();
+          +        this.rhythm.disconnect();
+          +    }
+          +}
+          --- a/src/audio/player.js
+          +++ b/src/audio/player.js
+          @@ -1,5 +1,6 @@
+          +import { PerformanceMix } from './performance.js';
+           import { StrikeKit } from './strikes.js';
+           import { chart } from '../tracks/index.js';
+          -import { originalLength, arrange } from '../tracks/arrangement.js';
+          +import { originalLength, arrange, roundChart } from '../tracks/arrangement.js';
+           const wall = () => performance.now() / 1000;
+           function within(promise, ms) {
+          @@ -19,4 +20,5 @@
+               kit;
+               music;
+          +    mix;
+               lead;
+               end = 0;
+          @@ -96,8 +98,12 @@
+                   }
+               }
+          -    // The attack responds on contact. For an early tap the pitched voice lands
+          -    // on the grid. A late tap plays immediately, keeping its original pitch.
+          +    // A late tap joins the written note in progress instead of shifting the
+          +    // melody late. The contact accent remains immediate even on early inputs.
+               strike(id, n, practice = false) {
+          -        if (!this.output || this.muted)
+          +        if (!this.output)
+          +            return;
+          +        if (!practice)
+          +            this.mix?.include([n]);
+          +        if (this.muted)
+                       return;
+                   this.kit?.play(id, n.lane, n.midi, this.output, this.lead?.duration ? .27 : 1);
+          @@ -105,8 +111,8 @@
+               }
+               accompany(notes, offset) {
+          -        for (const n of notes) {
+          -            if (n.time >= offset)
+          -                this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
+          -        }
+          +        const pending = Array.from(notes).filter(n => n.time >= offset);
+          +        this.mix?.include(pending);
+          +        for (const n of pending)
+          +            this.voice(n, this.origin + n.time, n.hit ? 1 : .62);
+               }
+               voice(n, at, level) {
+          @@ -115,5 +121,6 @@
+                       return;
+                   const when = Math.max(at, ctx.currentTime);
+          -        const length = Math.min(this.end - when, n.length);
+          +        const elapsed = when - at;
+          +        const length = Math.min(this.end - when, n.length - elapsed);
+                   if (length < .005)
+                       return;
+          @@ -122,5 +129,7 @@
+                   const volume = ctx.createGain();
+                   const gain = volume.gain;
+          -        gain.setValueAtTime(level, when);
+          +        gain.setValueAtTime(elapsed > .001 ? 0 : level, when);
+          +        if (elapsed > .001)
+          +            gain.linearRampToValueAtTime(level, when + Math.min(.004, length * .2));
+                   gain.setValueAtTime(level, when + length - Math.min(.085, length * .4));
+                   gain.linearRampToValueAtTime(0, when + length);
+          @@ -133,8 +142,8 @@
+                       volume.disconnect();
+                   };
+          -        node.start(when, n.clip, length);
+          +        node.start(when, n.clip + elapsed, length);
+               }
+               // Call directly from a trusted gesture, before any asynchronous UI work.
+          -    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength) {
+          +    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength, notes) {
+                   this.stop();
+                   const ticket = this.generation;
+          @@ -169,5 +178,4 @@
+                       this.music.connect(this.output);
+                       this.band = ctx.createGain();
+          -            this.band.connect(this.music);
+                       const start = ctx.currentTime + .07;
+                       // Keep the judgement line on the audible beat when the device reports latency.
+          @@ -175,4 +183,7 @@
+                       this.origin = start - offset;
+                       this.audioClock = true;
+          +            if (!preview)
+          +                this.mix = new PerformanceMix(ctx, this.origin, start, notes ?? roundChart(id, seconds), this.latency, this.music);
+          +            this.band.connect(this.mix?.rhythm ?? this.music);
+                       const length = preview ? 10 : seconds - offset;
+                       this.lead = buffers[2];
+          @@ -198,5 +209,5 @@
+                               const node = ctx.createBufferSource();
+                               node.buffer = buf;
+          -                    const destination = i ? this.band : this.music;
+          +                    const destination = i ? this.band : (this.mix?.harmony ?? this.music);
+                               if (pieces.length > 1) {
+                                   // Local envelopes soften splice edges independently of mute and rest.
+          @@ -234,5 +245,6 @@
+                   return true;
+               }
+          -    rest(until) {
+          +    rest(until, relieved = []) {
+          +        this.mix?.include(relieved.filter(n => n.removed));
+                   if (!this.band)
+                       return;
+          @@ -257,4 +269,6 @@
+                   this.voices.clear();
+                   this.lead = undefined;
+          +        this.mix?.stop();
+          +        this.mix = undefined;
+                   this.music?.disconnect();
+                   this.music = undefined;
+          --- a/src/components/screens.js
+          +++ b/src/components/screens.js
+          @@ -47,5 +47,5 @@
+               <nav>${sound()}<button id="pause" class="secondary">${icon('pause')}暫停</button></nav>`}
+             </header>
+          -  <div class="cue"><h2 id="cue" role="status">音符到達橫線時，按鍵奏出旋律</h2>
+          +  <div class="cue"><h2 id="cue" role="status">音符到線時，跟拍按下對應按鍵</h2>
+             ${practice ? '' : `<div class="load">生活負荷 <meter aria-label="模擬生活負荷" min="0" max="100" value="16"></meter></div>`}</div>
+             <div class="lanes">
+          @@ -77,5 +77,5 @@
+                   <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。試試停一停，或找人一起分擔。</p>
+                   <ul>
+          -          <li>${icon('note')}<div><b>你來演奏主旋律</b>音符到達橫線時，按下對應按鈕，彈出這個音。</div></li>
+          +          <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
+                     <li>${icon('cup')}<div><b>休息一下 · 第 ${rest} 秒起</b>音符減少，伴奏變輕，讓自己喘口氣。</div></li>
+                     <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>有人分擔照顧工作和家務，也會接奏部分旋律。</div></li>
+          @@ -83,5 +83,5 @@
+                 </section>
+               </div>
+          -    <div class="scoring">合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
+          +    <div class="scoring">正拍、合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
+               <nav class="rule-actions">${review ? '<button id="return-result" class="primary">查看本局結果</button>' : `<button id="practice" class="secondary">${icon('note')}先練習</button>${primary}`}</nav>`;
+           }
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,3 +1,3 @@
+          -const version='1a6d1b837197fe5f', assets=["./artwork/breeze.jpg","./artwork/city.jpg","./artwork/drums.jpg","./artwork/guitar.jpg","./artwork/keys.jpg","./artwork/move.jpg","./audio/breeze-band.wav","./audio/breeze-lead.wav","./audio/breeze-theme.wav","./audio/city-band.wav","./audio/city-lead.wav","./audio/city-theme.wav","./audio/move-band.wav","./audio/move-lead.wav","./audio/move-theme.wav","./branding/icon.png","./branding/small.png","./index.html","./manifest.webmanifest","./src/accessibility/settings.js","./src/app/main.js","./src/app/offline.js","./src/app/state.js","./src/audio/player.js","./src/audio/strikes.js","./src/components/icons.js","./src/components/screens.js","./src/components/time.js","./src/game/input.js","./src/game/score.js","./src/game/session.js","./src/game/workload.js","./src/styles/main.css","./src/tracks/arrangement.js","./src/tracks/charts.js","./src/tracks/index.js"];
+          +const version='fbea61b5076a9095', assets=["./artwork/breeze.jpg","./artwork/city.jpg","./artwork/drums.jpg","./artwork/guitar.jpg","./artwork/keys.jpg","./artwork/move.jpg","./audio/breeze-band.wav","./audio/breeze-lead.wav","./audio/breeze-theme.wav","./audio/city-band.wav","./audio/city-lead.wav","./audio/city-theme.wav","./audio/move-band.wav","./audio/move-lead.wav","./audio/move-theme.wav","./branding/icon.png","./branding/small.png","./index.html","./manifest.webmanifest","./src/accessibility/settings.js","./src/app/main.js","./src/app/offline.js","./src/app/state.js","./src/audio/performance.js","./src/audio/player.js","./src/audio/strikes.js","./src/components/icons.js","./src/components/screens.js","./src/components/time.js","./src/game/input.js","./src/game/score.js","./src/game/session.js","./src/game/workload.js","./src/styles/main.css","./src/tracks/arrangement.js","./src/tracks/charts.js","./src/tracks/index.js"];
+           const prefix='heartbeat-'+self.registration.scope+'-'
+           const key=prefix+version
+          PATCH
+          sha256sum -c - <<'HASHES'
+          c81280c5602ed2de1b422316964c1145ac9a1b91ec4735c42701c6fa937d5265  index.html
+          5a337ac868697f7631b69cebef09030ccfb2db782a359173f849a749e9b5ed87  src/app/main.js
+          bf48b9b2665a2f54dc191be7e4933e97eb9250d342f750eb9f724a6d34ce1cc2  src/audio/performance.js
+          32e99fdc45de7b9a2fbc57791e8e77aa6af62cafa38041c8ce2992286bde0d51  src/audio/player.js
+          1f2fcaa490504a8131f9bb898a6ff4b88dd3a641e6f05a89327ae64d4d547b34  src/components/screens.js
+          a1ace480971af2e8f353b67d2588008b0daac1d8984528d14c79a17b16a1f928  sw.js
+          HASHES
+          git add index.html src sw.js
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Release HEARTBEAT V6.4 with beat-controlled ensemble playback'
+          git push origin HEAD:main
