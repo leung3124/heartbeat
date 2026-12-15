@@ -1,0 +1,84 @@
+name: Import HEARTBEAT 6.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-v61.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import static files only into an empty site and verify the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f index.html; then exit 0; fi
+          files=(
+            artwork/breeze.jpg
+            artwork/city.jpg
+            artwork/drums.jpg
+            artwork/guitar.jpg
+            artwork/keys.jpg
+            artwork/move.jpg
+            audio/breeze-band.wav
+            audio/breeze-theme.wav
+            audio/city-band.wav
+            audio/city-theme.wav
+            audio/move-band.wav
+            audio/move-theme.wav
+            branding/icon.png
+            branding/small.png
+            manifest.webmanifest
+            src/accessibility/settings.js
+            src/app/main.js
+            src/app/offline.js
+            src/app/state.js
+            src/audio/player.js
+            src/components/icons.js
+            src/components/screens.js
+            src/components/time.js
+            src/game/input.js
+            src/game/score.js
+            src/game/session.js
+            src/game/workload.js
+            src/styles/main.css
+            src/tracks/arrangement.js
+            src/tracks/charts.js
+            src/tracks/index.js
+            sw.js
+          )
+          for file in "${files[@]}"; do
+            curl --fail --show-error --silent --retry 2 --max-time 40 --create-dirs -o "$file" "https://heartbeat-hk.woodsypuffin9.chatgpt.site/$file"
+          done
+          sha256sum "${files[@]}" | sha256sum | grep '^17469f925f0969fb1c9ea3a10156a2db94f0af02a29c9711aa692b1164668c74 '
+          cat > index.html <<'HTML'
+          <!doctype html>
+          <html lang="zh-HK">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <meta name="theme-color" content="#faf7ef">
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-title" content="心聲節拍">
+          <link rel="icon" href="./branding/icon.png">
+          <link rel="apple-touch-icon" href="./branding/icon.png">
+          <link rel="manifest" href="./manifest.webmanifest">
+          <title>HEARTBEAT 心聲節拍 · V6.1 Community Edition</title>
+          <link rel="stylesheet" href="./src/styles/main.css">
+          </head>
+          <body>
+          <main id="app" tabindex="-1"></main>
+          <div id="announcement" role="status" class="sr"></div>
+          <noscript>請開啟 JavaScript 來玩心聲節拍。</noscript>
+          <script type="module" src="./src/app/main.js"></script>
+          </body>
+          </html>
+          HTML
+          echo 'd8f79c21028a7cd6fdfa9de1e1fbcb628f875f3a1ec7a0f278f2c5c000a0dbd4  index.html' | sha256sum -c -
+          touch .nojekyll
+          git add .nojekyll index.html "${files[@]}"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish 心聲節拍 V6.1 Community Edition'
+          git push origin HEAD:main
