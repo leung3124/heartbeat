@@ -12,8 +12,8 @@ export const lanes = [
 ];
 export function chart(id) {
     const counts = [0, 0, 0];
-    return charts[id].events.map(([tick, lane]) => ({
-        time: tick * 15 / bpm(id), lane, task: lanes[lane].tasks[counts[lane]++ % 3],
+    return charts[id].events.map(([tick, lane, midi]) => ({
+        time: tick * 15 / bpm(id), lane, midi, task: lanes[lane].tasks[counts[lane]++ % 3],
         hit: false, removed: false
     }));
 }

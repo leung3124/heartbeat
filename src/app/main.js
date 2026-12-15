@@ -2,7 +2,7 @@ import { install, checkCache } from './offline.js';
 import * as screens from '../components/screens.js';
 import { state as s } from './state.js';
 import { Player } from '../audio/player.js';
-import { tracks, lanes } from '../tracks/index.js';
+import { tracks, lanes, bpm } from '../tracks/index.js';
 import { bindTime } from '../components/time.js';
 import { Session } from '../game/session.js';
 import { icon } from '../components/icons.js';
@@ -24,6 +24,7 @@ function stop() {
 function screen(name, html) {
     announce('');
     s.screen = name;
+    app.style.removeProperty('--pulse');
     app.className = name;
     app.innerHTML = html;
     app.focus({ preventScroll: true });
@@ -111,20 +112,27 @@ function board(practice) {
     screen(practice ? 'practice' : 'game', screens.board(s.selected, practice, s.seconds));
     const pads = buttons('.pad');
     const roads = [...app.querySelectorAll('.runway')];
-    const timers = [];
+    const timers = [], presses = [];
+    roads.forEach(road => road.querySelector('.hit').innerHTML = icon('tick') + '合拍');
     pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
-    function feedback(i, hit) {
+    function feedback(i, midi) {
         const pad = pads[i], road = roads[i];
         pad.classList.add('down');
-        if (hit) {
-            road.classList.add('success');
-            road.querySelector('.hit').innerHTML = icon('tick') + '合拍';
-        }
+        clearTimeout(presses[i]);
+        presses[i] = window.setTimeout(() => pad.classList.remove('down'), 105);
+        if (midi === undefined)
+            return;
+        player.strike(s.selected.id, i, midi);
+        road.classList.add('success');
         clearTimeout(timers[i]);
-        timers[i] = window.setTimeout(() => {
-            pad.classList.remove('down');
-            road.classList.remove('success');
-        }, 250);
+        timers[i] = window.setTimeout(() => road.classList.remove('success'), 320);
+    }
+    function pulse(t) {
+        if (preferences.reduced.matches)
+            return;
+        const phase = t * bpm(s.selected.id) / 60;
+        const strength = Math.max(0, 1 - (phase % 1) * 3.6);
+        app.style.setProperty('--pulse', String(strength * strength));
     }
     function chip(lane, task) {
         const el = document.createElement('span');
@@ -133,7 +141,7 @@ function board(practice) {
         roads[lane].append(el);
         return el;
     }
-    return { feedback, chip };
+    return { feedback, chip, pulse };
 }
 function rules(review = false) {
     stop();
@@ -146,6 +154,7 @@ function rules(review = false) {
 }
 function practice() {
     stop();
+    player.practice(s.selected.id);
     const view = board(true);
     get('skip').onclick = () => start();
     let sample, lane = 0, begin = 0, ready = false;
@@ -166,7 +175,7 @@ function practice() {
     };
     tap = i => {
         const hit = i === lane && ready;
-        view.feedback(i, hit);
+        view.feedback(i, hit ? [67, 71, 74][i] : undefined);
         if (!hit)
             return;
         cancelAnimationFrame(frame);
@@ -251,11 +260,17 @@ async function start(resume = false) {
             updateAction(key, t);
         };
     }
-    tap = i => view.feedback(i, !!game.tap(i, player.time));
+    tap = i => {
+        const note = game.tap(i, player.time);
+        view.feedback(i, note?.midi);
+        if (note)
+            notes.find(pair => pair.n === note).el.hidden = true;
+    };
     function render() {
         const t = Math.max(0, player.time);
         if (t >= game.seconds)
             return complete();
+        view.pulse(t);
         progress.value = game.seconds - t;
         setText(secs, Math.ceil(game.seconds - t) + ' 秒');
         meter.value = game.load(t);
@@ -275,7 +290,8 @@ async function start(resume = false) {
                 el.hidden = hide;
             if (!hide) {
                 el.style.top = `${85 - 76 * Math.max(0, left) / s.selected.travel}%`;
-                el.classList.toggle('near', left <= s.selected.window);
+                // Keep the scoring window generous, but signal the musical attack itself.
+                el.classList.toggle('near', left <= .065);
             }
         }
         frame = requestAnimationFrame(render);

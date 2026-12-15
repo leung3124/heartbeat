@@ -118,10 +118,32 @@ meter::-moz-meter-bar {background:#aa5e22}
 .chip,.hit {position:absolute; left:50%; transform:translate(-50%,-50%); gap:.4em; border:2px solid; background:white; padding:.26em .88em; border-radius:40px; font-size:clamp(22px,2.4vw,30px); font-weight:700; white-space:nowrap}
 .chip svg,.hit svg {width:1.12em; height:1.12em}
 .chip.near {background:var(--tone); color:white; border-color:var(--tone); box-shadow:0 0 0 4px white}
-.hit {display:none; top:65%; z-index:2; border:none; font-size:22px}
+.hit {display:none; top:85%; z-index:2; border:none; font-size:clamp(21px,2.45vw,30px); background:var(--tone); color:white; box-shadow:0 0 0 4px white; pointer-events:none}
+.guide:before,.runway:after {content:""; position:absolute; border:3px solid var(--tone); border-radius:50%; pointer-events:none}
+.guide:before {inset:-9px; opacity:calc(.42 * var(--pulse,0)); transform:scale(calc(1 + .16 * var(--pulse,0)))}
+.runway:after {display:none; width:62%; height:16%; top:85%; left:50%; transform:translate(-50%,-50%)}
+.success:after {display:block; animation:impact .31s ease-out both}
+.success .hit {animation:pop .32s ease-out both}
+@keyframes impact {
+  from {transform:translate(-50%,-50%) scale(.64); opacity:.88}
+  to {transform:translate(-50%,-50%) scale(1.65,2.9); opacity:0}
+}
+@keyframes pop {
+  0% {transform:translate(-50%,-50%) scale(.86)}
+  28% {transform:translate(-50%,-60%) scale(1.09)}
+  78% {opacity:1}
+  100% {transform:translate(-50%,-84%); opacity:0}
+}
 .success .hit {display:flex}
+.success + .pad {animation:rebound .24s ease-out}
+@keyframes rebound {
+  0% {transform:translateY(5px) scale(.96); box-shadow:inset 0 0 0 6px var(--surface)}
+  53% {transform:translateY(-2px) scale(1.005); box-shadow:inset 0 0 0 3px var(--surface)}
+  100% {transform:translateY(0)}
+}
 .pad {background:var(--tone); color:white; border-radius:0 0 20px 20px; font-size:clamp(25px,2.5vw,33px); height:clamp(78px,11.8vh,124px); gap:.58em; box-shadow:inset 0 -5px 0 #0002}
 .pad.down,.pad.prompt {box-shadow:inset 0 0 0 5px var(--surface); transform:translateY(3px)}
+.pad.down {transition:none}
 .pad.prompt {outline:4px solid var(--ink); outline-offset:2px}
 .actions,.practice-actions {gap:20px; padding-top:3vh; justify-content:center}
 .actions button {height:clamp(68px,10vh,94px); flex:1; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
@@ -215,6 +237,8 @@ meter::-moz-meter-bar {background:#aa5e22}
 }
 @media(prefers-reduced-motion:reduce) {
   * {animation:none!important; transition:none!important}
+  .success:after {display:none}
+  .pad.down,.pad.prompt,.pad:active:not(:disabled) {transform:none}
 }
 
 /* Session length */

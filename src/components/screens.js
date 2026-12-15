@@ -76,7 +76,7 @@ export function rules(track, seconds, review) {
         <h2>體驗照顧者的一天</h2>
         <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。試試停一停，或找人一起分擔。</p>
         <ul>
-          <li>${icon('note')}<div><b>跟着節拍輕按</b>音符到達橫線時，按下方相應的按鈕。</div></li>
+          <li>${icon('note')}<div><b>跟着節拍輕按</b>音符到達橫線時，按下對應按鈕，為歌曲加上鼓聲。</div></li>
           <li>${icon('cup')}<div><b>休息一下 · 第 ${rest} 秒起</b>音符減少，伴奏變輕，讓自己喘口氣。</div></li>
           <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>有人分擔照顧工作和家務，生活負荷會減輕。</div></li>
         </ul>
