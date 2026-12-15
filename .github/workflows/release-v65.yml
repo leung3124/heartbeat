@@ -1,0 +1,352 @@
+name: Release HEARTBEAT 6.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v65.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all changes against the tested V6.5 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply - <<'PATCH'
+          --- a/index.html
+          +++ b/index.html
+          @@ -10,5 +10,5 @@
+           <link rel="apple-touch-icon" href="./branding/icon.png">
+           <link rel="manifest" href="./manifest.webmanifest">
+          -<title>HEARTBEAT 心聲節拍 · V6.4 Community Edition</title>
+          +<title>HEARTBEAT 心聲節拍 · V6.5 Community Edition</title>
+           <link rel="stylesheet" href="./src/styles/main.css">
+           </head>
+          --- a/src/app/main.js
+          +++ b/src/app/main.js
+          @@ -188,5 +188,5 @@
+                   buttons('.pad')[lane].classList.remove('prompt');
+                   lane++;
+          -        get('cue').textContent = lane === 3 ? '準備好了！遊戲中也可以休息或請人幫忙。' : '合拍！試試下一個音符。';
+          +        get('cue').textContent = lane === 3 ? '準備好了！遊戲中可以按「請人幫忙」。' : '合拍！試試下一個音符。';
+                   const token = s.token;
+                   if (lane < 3)
+          @@ -227,5 +227,5 @@
+               }
+               const game = s.session;
+          -    const loading = player.start(s.selected.id, s.offset, false, (game.used.rest ?? -10) + game.restLength, game.seconds, game.notes);
+          +    const loading = player.start(s.selected.id, s.offset, false, game.seconds, game.notes);
+               screen('loading', screens.pause(true));
+               if (!await loading)
+          @@ -243,30 +243,24 @@
+               const secs = get('seconds');
+               let message = '', until = -1;
+          -    const actions = ['rest', 'share'];
+          +    const help = get('share');
+          +    const status = help.querySelector('span');
+               const setText = (el, str) => { if (el.textContent !== str)
+                   el.textContent = str; };
+          -    function updateAction(key, t) {
+          -        const button = get(key);
+          -        const wait = game.unlock[key] - t;
+          -        button.disabled = !game.available(key, t);
+          -        const used = game.used[key];
+          -        setText(button.querySelector('span'), used !== undefined ? (key === 'rest' && t < used + game.restLength ? '休息中' : '已使用') :
+          -            wait > 0 ? `${Math.ceil(wait)} 秒後` : button.disabled ? '已安頓' : '可使用');
+          -    }
+          -    for (const key of actions) {
+          -        get(key).onclick = () => {
+          -            const t = player.time;
+          -            const count = game.activate(key, t);
+          -            if (!count)
+          -                return;
+          -            if (key === 'rest')
+          -                player.rest(t + game.restLength, game.notes);
+          -            else
+          -                player.accompany(game.shared, t);
+          -            message = key === 'rest' ? '休息一下，慢慢呼吸。' : `有人分擔了 ${count} 件事，跟你一起演奏。`;
+          -            until = t + (key === 'rest' ? Math.min(4.6, game.restLength * .8) : 3);
+          -            updateAction(key, t);
+          -        };
+          -    }
+          +    function updateHelp(t) {
+          +        const wait = game.unlock - t;
+          +        help.disabled = !game.available(t);
+          +        help.classList.toggle('joined', game.shared.size > 0);
+          +        setText(status, game.shared.size ? `拍檔分擔 ${game.shared.size} 個音符` :
+          +            wait > 0 ? `${Math.ceil(wait)} 秒後可用` : help.disabled ? '已安頓' : '可使用一次');
+          +    }
+          +    help.onclick = () => {
+          +        const t = player.time;
+          +        if (!game.share(t))
+          +            return;
+          +        player.accompany(game.shared, t);
+          +        message = '拍檔加入了！一起分擔，喘口氣。';
+          +        until = t + 3;
+          +        updateHelp(t);
+          +    };
+               tap = i => {
+                   const at = player.time;
+          @@ -284,13 +278,11 @@
+                   setText(secs, Math.ceil(game.seconds - t) + ' 秒');
+                   meter.value = game.load(t);
+          -        for (const key of actions)
+          -            updateAction(key, t);
+          +        updateHelp(t);
+                   setText(cue, t < until ? message :
+                       player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
+          -                t < game.unlock.rest * .8 ? '音符到線時，跟拍按下對應按鍵' :
+          -                    t < game.unlock.rest ? '要做的事漸漸多了' :
+          -                        t < game.unlock.share && !game.used.rest ? '需要時，可以按「休息一下」' :
+          -                            t >= game.unlock.share && t < game.seconds * 23 / 30 && !game.used.share ? '試試「請人幫忙」，一起分擔' :
+          -                                '跟着自己的節奏，慢慢來');
+          +                t < game.unlock * .8 ? '音符到線時，跟拍按下對應按鍵' :
+          +                    t < game.unlock ? '要做的事漸漸多了' :
+          +                        !help.disabled && t < game.seconds * 23 / 30 ? '需要時，可以按「請人幫忙」' :
+          +                            '跟着自己的節奏，慢慢來');
+                   for (const { n, el } of notes) {
+                       const left = n.time - t;
+          --- a/src/audio/performance.js
+          +++ b/src/audio/performance.js
+          @@ -1,4 +1,4 @@
+           // Keep both backing tracks running on the song clock. Between cues the band
+          -// belongs to the most recent hit, rest or shared part. A quiet beat always
+          +// belongs to the most recent hit or shared part. A quiet beat always
+           // survives so a player can find the next entrance without a restart.
+           export class PerformanceMix {
+          --- a/src/audio/player.js
+          +++ b/src/audio/player.js
+          @@ -14,5 +14,4 @@
+               cache = new Map();
+               sources = [];
+          -    band;
+               output;
+               ceiling;
+          @@ -145,5 +144,5 @@
+               }
+               // Call directly from a trusted gesture, before any asynchronous UI work.
+          -    async start(id, offset = 0, preview = false, restUntil = 0, seconds = originalLength, notes) {
+          +    async start(id, offset = 0, preview = false, seconds = originalLength, notes) {
+                   this.stop();
+                   const ticket = this.generation;
+          @@ -177,5 +176,4 @@
+                       this.music.gain.value = .88;
+                       this.music.connect(this.output);
+          -            this.band = ctx.createGain();
+                       const start = ctx.currentTime + .07;
+                       // Keep the judgement line on the audible beat when the device reports latency.
+          @@ -185,5 +183,4 @@
+                       if (!preview)
+                           this.mix = new PerformanceMix(ctx, this.origin, start, notes ?? roundChart(id, seconds), this.latency, this.music);
+          -            this.band.connect(this.mix?.rhythm ?? this.music);
+                       const length = preview ? 10 : seconds - offset;
+                       this.lead = buffers[2];
+          @@ -209,7 +206,7 @@
+                               const node = ctx.createBufferSource();
+                               node.buffer = buf;
+          -                    const destination = i ? this.band : (this.mix?.harmony ?? this.music);
+          +                    const destination = (i ? this.mix?.rhythm : this.mix?.harmony) ?? this.music;
+                               if (pieces.length > 1) {
+          -                        // Local envelopes soften splice edges independently of mute and rest.
+          +                        // Local envelopes soften splice edges independently of mute.
+                                   const envelope = ctx.createGain();
+                                   const level = envelope.gain;
+          @@ -234,6 +231,4 @@
+                           }
+                       }
+          -            if (restUntil > offset)
+          -                this.rest(restUntil);
+                   }
+                   catch {
+          @@ -244,13 +239,4 @@
+                   }
+                   return true;
+          -    }
+          -    rest(until, relieved = []) {
+          -        this.mix?.include(relieved.filter(n => n.removed));
+          -        if (!this.band)
+          -            return;
+          -        const now = this.context.currentTime;
+          -        const gain = this.band.gain;
+          -        gain.setTargetAtTime(.065, now, .06);
+          -        gain.setTargetAtTime(1, Math.max(now, this.origin + until), .16);
+               }
+               stop() {
+          @@ -276,6 +262,5 @@
+                   this.ceiling = undefined;
+                   this.output?.disconnect();
+          -        this.band?.disconnect();
+          -        this.output = this.band = undefined;
+          +        this.output = undefined;
+               }
+           }
+          --- a/src/components/icons.js
+          +++ b/src/components/icons.js
+          @@ -13,5 +13,4 @@
+               bag: '<path d="M4 8h16l1 13H3zM8 11V6a4 4 0 0 1 8 0v5"/>',
+               leaf: '<path d="M4.5 18C-1 6 14 6 20.5 3c1 13-5 20-16 15ZM3 21l11-11"/>',
+          -    cup: '<path d="M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 10h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2"/>',
+               people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20q0-6 7-6t7 6M16 5a3.5 3.5 0 0 1 0 6m2 3q4 1 4 6"/>',
+               note: '<path d="M9 17V6l11-2v11M9 10l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5" fill="currentColor"/>',
+          --- a/src/components/screens.js
+          +++ b/src/components/screens.js
+          @@ -57,5 +57,4 @@
+             ${practice ? `<div class="practice-actions"><button class="secondary" id="skip">跳過教學${icon('next')}</button>${primary}</div>` :
+                   `<div class="actions">
+          -    <button id="rest" disabled>${icon('cup')}休息一下<span></span></button>
+               <button id="share" disabled>${icon('people')}請人幫忙<span></span></button>
+             </div>`}`;
+          @@ -66,5 +65,5 @@
+           }
+           export function rules(track, seconds, review) {
+          -    const { rest, share } = unlockAt(seconds);
+          +    const share = unlockAt(seconds);
+               return `<header><h1>遊戲規則</h1>${review ? '<button class="secondary" id="back-result">返回結果</button>' : homeButton}</header>
+               <div class="story">
+          @@ -75,13 +74,13 @@
+                 <section class="guide-copy">
+                   <h2>體驗照顧者的一天</h2>
+          -        <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。試試停一停，或找人一起分擔。</p>
+          +        <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。有人一起分擔，就能喘口氣。</p>
+                   <ul>
+                     <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
+          -          <li>${icon('cup')}<div><b>休息一下 · 第 ${rest} 秒起</b>音符減少，伴奏變輕，讓自己喘口氣。</div></li>
+          -          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>有人分擔照顧工作和家務，也會接奏部分旋律。</div></li>
+          +          <li>${icon('family')}<div><b>留意生活負荷</b>照顧工作和家務愈多，負荷愈重。漏拍不會增加負荷。</div></li>
+          +          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可按一次，拍檔會接奏部分音符，減輕負荷。</div></li>
+                   </ul>
+                 </section>
+               </div>
+          -    <div class="scoring">正拍、合拍、休息和請人幫忙都能得分。滿分 100 分，按總分配對樂隊角色。</div>
+          +    <div class="scoring">正拍、合拍和拍檔接奏的音符都計分。滿分 100 分，按總分配對樂隊角色。</div>
+               <nav class="rule-actions">${review ? '<button id="return-result" class="primary">查看本局結果</button>' : `<button id="practice" class="secondary">${icon('note')}先練習</button>${primary}`}</nav>`;
+           }
+          @@ -94,5 +93,5 @@
+                   <div class="summary">${game.track.name}　·　${game.seconds} 秒</div>
+                   <div class="total">總分 <strong id="points">${points}</strong> / 100</div>
+          -        <div class="breakdown">合拍 ${hits} 個 ＋ 休息及分擔 ${relieved} 個 ／ 共 ${total} 個音符</div>
+          +        <div class="breakdown">你演奏 ${hits} 個 ＋ 拍檔分擔 ${relieved} 個 ／ 共 ${total} 個音符</div>
+                   <h2>你的樂隊角色　<span id="musician">${musician.name}</span></h2>
+                   <p class="lyric">${musician.line}</p>
+          --- a/src/game/session.js
+          +++ b/src/game/session.js
+          @@ -2,5 +2,5 @@
+           import { roundChart, roundTime, originalLength } from '../tracks/arrangement.js';
+           import { result } from './score.js';
+          -export const unlockAt = (seconds) => ({ rest: Math.round(seconds / 3), share: Math.round(seconds / 2) });
+          +export const unlockAt = (seconds) => Math.round(seconds / 3);
+           export class Session {
+               track;
+          @@ -9,12 +9,9 @@
+               seconds;
+               unlock;
+          -    restLength;
+               get score() { return result(this.notes); }
+          -    used = {};
+               constructor(track, seconds = originalLength) {
+                   this.track = track;
+                   this.seconds = roundTime(seconds);
+                   this.unlock = unlockAt(this.seconds);
+          -        this.restLength = Math.min(5.5, this.seconds * .2);
+                   this.notes = roundChart(track.id, this.seconds);
+               }
+          @@ -32,34 +29,29 @@
+                   const tasks = this.notes.filter(n => n.lane !== 2 && !n.removed && n.time <= t).length;
+                   const scale = originalLength / this.seconds;
+          -        return workload(t * scale, tasks * scale, Number(this.used.rest !== undefined), Number(this.used.share !== undefined));
+          +        return workload(t * scale, tasks * scale, this.shared.size > 0);
+               }
+          -    available(action, t) {
+          -        return this.used[action] === undefined && t >= this.unlock[action] && t < this.seconds
+          -            && this.future(action, t).length > 0;
+          +    canShare(note, t) {
+          +        // Leave cues already in the player's timing window in their hands.
+          +        return note.lane !== 2 && !note.hit && !note.removed && note.time > t + this.track.window;
+               }
+          -    future(action, t) {
+          -        return this.notes.filter(n => !n.hit && !n.removed && n.time > t + .12 &&
+          -            (action === 'rest' ? n.time < t + this.restLength : n.lane !== 2));
+          +    available(t) {
+          +        return !this.shared.size && t >= this.unlock && t < this.seconds
+          +            && this.notes.some(n => this.canShare(n, t));
+               }
+          -    activate(action, t) {
+          -        if (!this.available(action, t))
+          +    share(t) {
+          +        if (!this.available(t))
+                       return 0;
+          -        this.used[action] = t;
+          -        const candidates = this.future(action, t);
+          -        const removed = candidates.filter((_, i) => action === 'rest' ? i % 3 !== 2 : i % 2 === 0);
+          -        for (const note of removed) {
+          +        const duties = this.notes.filter(n => this.canShare(n, t));
+          +        for (const [i, note] of duties.entries()) {
+          +            if (i % 2)
+          +                continue;
+                       note.removed = true;
+          -            if (action === 'share')
+          -                this.shared.add(note);
+          +            this.shared.add(note);
+                   }
+          -        return removed.length;
+          +        return this.shared.size;
+               }
+               get reflection() {
+          -        if (this.used.rest && this.used.share)
+          -            return '留點時間給自己，也有人一起分擔。';
+          -        if (this.used.rest)
+          -            return '你留了一點時間給自己。休息也是一種需要。';
+          -        if (this.used.share)
+          -            return '有人一起分擔，照顧的路上多了一份支持。';
+          +        if (this.shared.size)
+          +            return '有人一起分擔，你也有空間喘口氣，照顧自己。';
+                   return '照顧別人，也可以留點時間給自己，請身邊的人分擔。';
+               }
+          --- a/src/game/workload.js
+          +++ b/src/game/workload.js
+          @@ -1,5 +1,5 @@
+           // A simulation of scheduled tasks. The result never depends on accuracy.
+          -export function workload(t, tasks, breaks, shared) {
+          +export function workload(t, tasks, shared) {
+               const ramp = Math.min(23, t) * 1.45 + tasks * .78;
+          -    return Math.round(Math.min(96, Math.max(8, 16 + ramp - 24 * breaks - 26 * shared - Math.max(0, t - 23) * 3)));
+          +    return Math.round(Math.min(96, Math.max(8, 16 + ramp - (shared ? 26 : 0) - Math.max(0, t - 23) * 3)));
+           }
+          --- a/src/styles/main.css
+          +++ b/src/styles/main.css
+          @@ -147,7 +147,8 @@
+           .pad.prompt {outline:4px solid var(--ink); outline-offset:2px}
+           .actions,.practice-actions {gap:20px; padding-top:3vh; justify-content:center}
+          -.actions button {height:clamp(68px,10vh,94px); flex:1; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
+          +.actions button {height:clamp(68px,10vh,94px); flex:1; max-width:540px; border:2px solid var(--ink); font-size:clamp(24px,2.3vw,29px); border-radius:18px; background:var(--ink); color:white}
+           .actions span {font-size:18px; margin-left:12px; font-weight:550}
+           .actions button:disabled {background:#eeeee7; color:#545f5e; border-color:#d3d6ce}
+          +.actions button.joined:disabled {background:#d8eee3; color:#174f42; border-color:#82b9a5}
+           .practice-actions .primary {min-height:66px}
+           .paused,.loading {justify-content:center; align-items:center; text-align:center; gap:4.2vh}
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,3 +1,3 @@
+          -const version='fbea61b5076a9095', assets=["./artwork/breeze.jpg","./artwork/city.jpg","./artwork/drums.jpg","./artwork/guitar.jpg","./artwork/keys.jpg","./artwork/move.jpg","./audio/breeze-band.wav","./audio/breeze-lead.wav","./audio/breeze-theme.wav","./audio/city-band.wav","./audio/city-lead.wav","./audio/city-theme.wav","./audio/move-band.wav","./audio/move-lead.wav","./audio/move-theme.wav","./branding/icon.png","./branding/small.png","./index.html","./manifest.webmanifest","./src/accessibility/settings.js","./src/app/main.js","./src/app/offline.js","./src/app/state.js","./src/audio/performance.js","./src/audio/player.js","./src/audio/strikes.js","./src/components/icons.js","./src/components/screens.js","./src/components/time.js","./src/game/input.js","./src/game/score.js","./src/game/session.js","./src/game/workload.js","./src/styles/main.css","./src/tracks/arrangement.js","./src/tracks/charts.js","./src/tracks/index.js"];
+          +const version='47557e134bcdfb11', assets=["./artwork/breeze.jpg","./artwork/city.jpg","./artwork/drums.jpg","./artwork/guitar.jpg","./artwork/keys.jpg","./artwork/move.jpg","./audio/breeze-band.wav","./audio/breeze-lead.wav","./audio/breeze-theme.wav","./audio/city-band.wav","./audio/city-lead.wav","./audio/city-theme.wav","./audio/move-band.wav","./audio/move-lead.wav","./audio/move-theme.wav","./branding/icon.png","./branding/small.png","./index.html","./manifest.webmanifest","./src/accessibility/settings.js","./src/app/main.js","./src/app/offline.js","./src/app/state.js","./src/audio/performance.js","./src/audio/player.js","./src/audio/strikes.js","./src/components/icons.js","./src/components/screens.js","./src/components/time.js","./src/game/input.js","./src/game/score.js","./src/game/session.js","./src/game/workload.js","./src/styles/main.css","./src/tracks/arrangement.js","./src/tracks/charts.js","./src/tracks/index.js"];
+           const prefix='heartbeat-'+self.registration.scope+'-'
+           const key=prefix+version
+          PATCH
+          sha256sum -c - <<'HASHES'
+          f10bf194cbf2b32fd3b5bed37f671872e82dda14c2a9287644ae43bdb2bd737d  index.html
+          de04a7489fe49b6f6f8bd9c4e8ba5b2d567a5bdf640344977771bc1674225e38  src/app/main.js
+          bb2d924726b5b271d713e27cca282daae14c68fc060f4b121985bade64722aad  src/audio/performance.js
+          95fea9f227dda4be349f30ce5629d0d483873b59e701371e68eb6ce13c3e94e9  src/audio/player.js
+          ab857967b4f230e4fa51bbb830309a92e9681b5139defea3ef5b012dd50bcb2c  src/components/icons.js
+          660f14ca618df2bc4c7053f3010b741340bbbd6605dab0ef58de6c1bf11821d3  src/components/screens.js
+          a95b84092edae22a00adc2c756fac1d809141f9db972644cd68acf55d0919a2d  src/game/session.js
+          d3b27305d61f8cce00929d2fe83471d5ec232d3e660a062cc482ced59761d516  src/game/workload.js
+          e2ef7e845389001347a6262debedf6c84b6d649f4d897c65cd5fe26c0e40d773  src/styles/main.css
+          ae2eac1d2e51db7e9f33aeea84df4ccf3bfeba115b2b3bfba7441af868952255  sw.js
+          HASHES
+          git add index.html src sw.js
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Release HEARTBEAT V6.5 with one optional partner button'
+          git push origin HEAD:main
