@@ -9,6 +9,13 @@ const brand = `<h1 class="brand">${heart}<span>心聲節拍<small lang="en">HEAR
 const primary = `<button id="start" class="primary">${icon('play')}開始遊戲</button>`;
 export function home(seconds) {
     return `<header>${brand}<nav>${sound()}<button id="help" class="secondary">${icon('help')}遊戲規則</button></nav></header>
+  <div class="festival">
+    <div class="festival-copy">
+      <strong>Chill聲音樂祭 2027</strong>
+      <p>每把聲音，都值得被聽見。</p>
+    </div>
+    <img src="./artwork/chill-sing.jpg" width="1000" height="417" alt="">
+  </div>
   <section class="picker" aria-labelledby="choose">
     <div class="row"><h2 id="choose">選擇一首歌<svg aria-hidden="true" viewBox="0 0 34 35"><path d="M6 17 9 5m5 18L26 11m-6 20 10-2" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></h2>
     <button id="duration" class="duration secondary" aria-haspopup="dialog">${icon('time')}<span>每局 ${seconds} 秒</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg></button></div>
@@ -21,7 +28,7 @@ export function home(seconds) {
       </button>
       <button class="listen" data-i="${i}" aria-label="試聽${s.name}">${icon('headphones')}試聽</button>
     </div>`).join('')}</div>
-    <div class="launch">${wave}<button class="primary" id="continue">下一步${icon('next')}</button>${wave}</div>
+    <div class="launch">${wave}<button class="primary" id="continue">下一步・查看玩法${icon('next')}</button>${wave}</div>
     <div id="warning" role="status"></div>
   </section>
   <footer>
