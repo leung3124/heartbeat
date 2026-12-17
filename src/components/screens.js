@@ -73,15 +73,15 @@ export function rules(track, seconds, review) {
       </div>
       <section class="guide-copy">
         <h2>體驗照顧者的一天</h2>
-        <p>陪家人覆診、買餸，還要留時間給自己。事情一多，誰都會累。有人一起分擔，就能喘口氣。</p>
+        <p>陪家人覆診、買餸，也要照顧自己。有人分擔，就能喘口氣。</p>
         <ul>
-          <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線時按對應鍵。漏了一拍，跟着鼓聲再接上。</div></li>
-          <li>${icon('family')}<div><b>留意生活負荷</b>照顧工作和家務愈多，負荷愈重。漏拍不會增加負荷。</div></li>
-          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可按一次。標有「拍檔」的音符由他接奏，你毋須按。</div></li>
+          <li>${icon('note')}<div><b>跟拍讓樂隊合奏</b>音符到線就按對應鍵。漏拍後跟着鼓聲再接上。</div></li>
+          <li>${icon('family')}<div><b>留意生活負荷</b>事情愈多，負荷愈重。漏拍不會增加負荷。</div></li>
+          <li>${icon('people')}<div><b>請人幫忙 · 第 ${share} 秒起</b>每局可用一次。標有「拍檔」的音符不用按。</div></li>
         </ul>
       </section>
     </div>
-    <div class="scoring">正拍、合拍和拍檔接奏的音符都計分。滿分 100 分，按總分配對樂隊角色。</div>
+    <div class="scoring">正拍、合拍和拍檔接奏都計分。滿分 100 分，按總分配對樂隊角色。</div>
     <nav class="rule-actions">${review ? '<button id="return-result" class="primary">查看本局結果</button>' : `<button id="practice" class="secondary">${icon('note')}先練習</button>${primary}`}</nav>`;
 }
 export function finish(game) {

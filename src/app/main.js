@@ -13,10 +13,13 @@ const get = (id) => document.getElementById(id);
 const buttons = (selector) => [...app.querySelectorAll(selector)];
 const player = new Player();
 let frame = 0;
+let observeRoad;
 let tap = () => { };
 function stop() {
     s.token++;
     cancelAnimationFrame(frame);
+    observeRoad?.disconnect();
+    observeRoad = undefined;
     player.stop();
     s.preview = undefined;
     tap = () => { };
@@ -24,7 +27,6 @@ function stop() {
 function screen(name, html) {
     announce('');
     s.screen = name;
-    app.style.removeProperty('--pulse');
     app.className = name;
     app.innerHTML = html;
     app.focus({ preventScroll: true });
@@ -118,7 +120,7 @@ function board(practice) {
     function partnerBeat(lane, active) {
         roads[lane].classList.toggle('assisting', active);
     }
-    pads.forEach((pad, i) => bindPad(pad, () => tap(i)));
+    pads.forEach((pad, i) => bindPad(pad, delay => tap(i, delay)));
     function feedback(i, note, at) {
         const pad = pads[i], road = roads[i];
         pad.classList.add('down');
@@ -133,12 +135,14 @@ function board(practice) {
         clearTimeout(timers[i]);
         timers[i] = window.setTimeout(() => road.classList.remove('success'), 320);
     }
+    const lanesView = app.querySelector('.lanes');
+    let pulsing = false;
     function pulse(t) {
-        if (preferences.reduced.matches)
-            return;
-        const phase = t * bpm(s.selected.id) / 60;
-        const strength = Math.max(0, 1 - (phase % 1) * 3.6);
-        app.style.setProperty('--pulse', String(strength * strength));
+        const on = !preferences.reduced.matches && (t * bpm(s.selected.id) / 60) % 1 < .38;
+        if (on !== pulsing) {
+            pulsing = on;
+            lanesView.classList.toggle('on-beat', on);
+        }
     }
     function chip(lane, task) {
         const el = document.createElement('span');
@@ -239,7 +243,60 @@ async function start(resume = false) {
         player.accompany(game.notes.filter(n => n.hit || game.shared.has(n)), s.offset);
     const view = board(false);
     get('pause').onclick = pause;
-    const notes = game.notes.map(n => ({ n, el: view.chip(n.lane, n.task) }));
+    // Only mount the short section currently travelling down the board.
+    const visible = new Map();
+    const runway = app.querySelector('.runway');
+    let height = runway.clientHeight;
+    if (typeof ResizeObserver !== 'undefined') {
+        observeRoad = new ResizeObserver(([entry]) => { height = entry.contentRect.height; });
+        observeRoad.observe(runway);
+    }
+    const { travel, window: late } = game.track;
+    let next = 0, nextSync = 0;
+    const position = (y) => `translate3d(-50%,-50%,0) translateY(${y}px)`;
+    function drawNotes(t) {
+        while (next < game.notes.length && game.notes[next].time <= t + travel) {
+            const n = game.notes[next++];
+            if (!n.hit && n.time + (n.removed ? 0 : late) >= t)
+                visible.set(n, { el: view.chip(n.lane, n.task) });
+        }
+        const sync = t >= nextSync;
+        if (sync)
+            nextSync = t + .25;
+        for (const [n, item] of visible) {
+            const { el } = item;
+            const left = n.time - t;
+            if (n.hit || (n.removed ? left <= 0 : left < -late)) {
+                item.flight?.cancel();
+                el.remove();
+                visible.delete(n);
+                continue;
+            }
+            if (n.removed && !el.classList.contains('partner')) {
+                el.classList.add('partner');
+                el.innerHTML = '<i class="partner-face"></i>拍檔<b>' + n.task + '</b>';
+            }
+            // Keep a linear transform running between main-thread frames. Correct
+            // drift from the audio clock without restarting the animation on each tick.
+            if (typeof el.animate === 'function') {
+                const elapsed = (travel - left) * 1000;
+                if (!item.flight || item.size !== height) {
+                    item.flight?.cancel();
+                    item.size = height;
+                    item.flight = el.animate([
+                        { transform: position(-.76 * height) }, { transform: position(0) }
+                    ], { duration: travel * 1000, fill: 'both', easing: 'linear' });
+                    item.flight.currentTime = elapsed;
+                }
+                else if (sync && left > 0 && Math.abs(Number(item.flight.currentTime) - elapsed) > 28) {
+                    item.flight.currentTime = elapsed;
+                }
+            }
+            else
+                el.style.transform = position(-.76 * height * Math.max(0, left) / travel);
+            el.classList.toggle('near', !n.removed && left <= .065);
+        }
+    }
     const meter = app.querySelector('meter');
     const progress = app.querySelector('progress');
     const cue = get('cue');
@@ -250,7 +307,9 @@ async function start(resume = false) {
     const setText = (el, str) => { if (el.textContent !== str)
         el.textContent = str; };
     function updateHelp(t) {
-        help.disabled = !game.available(t);
+        const disabled = !game.available(t);
+        if (help.disabled !== disabled)
+            help.disabled = disabled;
         if (!game.shared.size) {
             const wait = game.unlock - t;
             setText(status, wait > 0 ? `${Math.ceil(wait)} 秒後可用` : help.disabled ? '已安頓' : '可使用一次');
@@ -260,11 +319,6 @@ async function start(resume = false) {
             help.classList.add('joined');
             help.innerHTML = '<i class="partner-face" aria-hidden="true"></i>拍檔合奏<span></span>';
             status = help.querySelector('span');
-            for (const { n, el } of notes)
-                if (n.removed) {
-                    el.classList.add('partner');
-                    el.innerHTML = '<i class="partner-face"></i>拍檔<b>' + n.task + '</b>';
-                }
         }
         // Derive both the pad and the progress from the audible clock, including on resume.
         let count = 0, active = -1;
@@ -287,23 +341,36 @@ async function start(resume = false) {
         player.accompany(game.shared, t);
         message = '拍檔來分擔了，金色音符不用按。';
         until = t + 3;
+        nextStatus = t;
         updateHelp(t);
     };
-    tap = i => {
-        const at = player.time;
+    tap = (i, delay = 0) => {
+        const at = player.time - delay;
         const note = game.tap(i, at);
         view.feedback(i, note, at);
-        if (note)
-            notes.find(pair => pair.n === note).el.hidden = true;
+        if (note) {
+            const item = visible.get(note);
+            item?.flight?.cancel();
+            item?.el.remove();
+            visible.delete(note);
+        }
     };
+    let nextStatus = 0;
     function render() {
-        const t = Math.max(0, player.time);
+        const t = player.time;
         if (t >= game.seconds)
             return complete();
         view.pulse(t);
-        progress.value = game.seconds - t;
+        drawNotes(t);
+        // Only the meters need a slower refresh. Timing and note motion stay frame accurate.
+        if (t >= nextStatus) {
+            progress.value = game.seconds - t;
+            const load = game.load(t);
+            if (meter.value !== load)
+                meter.value = load;
+            nextStatus = t + .25;
+        }
         setText(secs, Math.ceil(game.seconds - t) + ' 秒');
-        meter.value = game.load(t);
         updateHelp(t);
         setText(cue, t < until ? message :
             player.silent && t < 3 ? '無聲模式・跟着畫面的音符輕按' :
@@ -311,17 +378,6 @@ async function start(resume = false) {
                     t < game.unlock ? '要做的事漸漸多了' :
                         !help.disabled && t < game.seconds * 23 / 30 ? '需要時，可以按「請人幫忙」' :
                             game.shared.size ? '「拍檔」自動演奏，其餘由你跟拍' : '跟着自己的節奏，慢慢來');
-        for (const { n, el } of notes) {
-            const left = n.time - t;
-            const hide = n.hit || left > s.selected.travel || (n.removed ? left <= 0 : left < -s.selected.window);
-            if (el.hidden !== hide)
-                el.hidden = hide;
-            if (!hide) {
-                el.style.top = `${85 - 76 * Math.max(0, left) / s.selected.travel}%`;
-                // Keep the scoring window generous, but signal the musical attack itself.
-                el.classList.toggle('near', !n.removed && left <= .065);
-            }
-        }
         frame = requestAnimationFrame(render);
     }
     render();

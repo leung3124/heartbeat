@@ -112,15 +112,18 @@ meter::-moz-meter-bar {background:#aa5e22}
 .lane {display:flex; flex-direction:column; min-width:0; --bg:#e2f3ed; --tone:#076a60; --surface:#bee9d9}
 .lane1 {--bg:#fbead9; --tone:#a1441e; --surface:#ffd7b3}
 .lane2 {--bg:#eee9fa; --tone:#65429c; --surface:#ddd0fa}
-.runway {background:var(--bg); flex:1; border-radius:22px 22px 0 0; position:relative; overflow:hidden; color:var(--tone)}
+.runway {contain:layout paint; background:var(--bg); flex:1; border-radius:22px 22px 0 0; position:relative; overflow:hidden; color:var(--tone)}
 .runway:before {content:""; position:absolute; top:85%; left:0; right:0; height:5px; margin-top:-2px; background:currentColor}
 .guide {position:absolute; left:50%; top:85%; transform:translate(-50%,-50%); display:grid; place-items:center; background:var(--bg); border:3px solid; border-radius:50%; width:54px; height:54px; font-size:23px}
 .chip,.hit {position:absolute; left:50%; transform:translate(-50%,-50%); gap:.4em; border:2px solid; background:white; padding:.26em .88em; border-radius:40px; font-size:clamp(22px,2.4vw,30px); font-weight:700; white-space:nowrap}
+.game .chip {top:85%; will-change:transform}
 .chip svg,.hit svg {width:1.12em; height:1.12em}
 .chip.near {background:var(--tone); color:white; border-color:var(--tone); box-shadow:0 0 0 4px white}
 .hit {display:none; top:85%; z-index:2; border:none; font-size:clamp(21px,2.45vw,30px); background:var(--tone); color:white; box-shadow:0 0 0 4px white; pointer-events:none}
 .guide:before,.runway:after {content:""; position:absolute; border:3px solid var(--tone); border-radius:50%; pointer-events:none}
-.guide:before {inset:-9px; opacity:calc(.42 * var(--pulse,0)); transform:scale(calc(1 + .16 * var(--pulse,0)))}
+.guide:before {inset:-9px; opacity:0}
+.on-beat .guide:before {animation:beat .16s ease-out}
+@keyframes beat {from {opacity:.42; transform:scale(1.16)} to {opacity:0; transform:scale(1)}}
 .runway:after {display:none; width:62%; height:16%; top:85%; left:50%; transform:translate(-50%,-50%)}
 .success:after {display:block; animation:impact .31s ease-out both}
 .success .hit {animation:pop .32s ease-out both}
@@ -321,6 +324,37 @@ meter::-moz-meter-bar {background:#aa5e22}
   .end-actions .primary {font-size:23px; min-width:auto}
   .cover strong {font-size:18px; padding:10px 12px}
 }
+/* Safari can reserve vertical space for tabs and browser controls.
+   Use the visible height, keep actions in flow, allow scroll at large text zoom. */
+@media(min-width:761px) {
+  :is(.rules,.review) {padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}
+  :is(.rules,.review) header {padding-block:clamp(10px,2dvh,23px)}
+  :is(.rules,.review) .story {flex:1 0 auto; padding-block:clamp(12px,2dvh,24px); grid-template-columns:34% 1fr; gap:4%}
+  .cover {min-height:0; align-self:stretch; height:auto; max-height:none}
+  .guide-copy p,.guide-copy li {font-size:clamp(18px,min(1.9vw,3dvh),24px); line-height:1.45}
+  .guide-copy ul {gap:clamp(10px,1.5dvh,20px); margin-top:clamp(12px,2dvh,22px)}
+  .scoring {padding-block:clamp(10px,1.7dvh,18px)}
+  .rule-actions {padding-top:clamp(14px,2.6dvh,28px)}
+}
+@media(min-width:761px) and (max-height:700px) {
+  :is(.rules,.review) header {padding-block:9px}
+  :is(.rules,.review) header h1 {font-size:32px}
+  :is(.rules,.review) .story {grid-template-columns:30% 1fr; gap:3.5%; padding-block:10px}
+  .guide-copy h2 {font-size:28px}
+  .guide-copy p {margin-top:4px}
+  .guide-copy p,.guide-copy li {font-size:clamp(18px,1.8vw,20px); line-height:1.4}
+  .guide-copy ul {gap:9px; margin-top:10px}
+  .scoring {font-size:18px; padding:8px 0}
+  .rule-actions {padding-top:12px}
+  .rule-actions .primary {font-size:25px; min-height:60px}
+  .rule-actions .secondary {height:56px}
+}
+@media(min-width:761px) and (max-height:560px) {
+  :is(.rules,.review) header {padding-block:5px}
+  :is(.rules,.review) header .secondary {height:48px}
+  .guide-copy ul {gap:6px}
+  .guide-copy p,.guide-copy li {font-size:18px; line-height:1.32}
+}
 @media(max-width:760px) {
   #duration {padding:0 10px; font-size:17px; gap:5px}
   #duration svg:first-child {display:none}
@@ -350,3 +384,35 @@ meter::-moz-meter-bar {background:#aa5e22}
   .done header button {font-size:16px}
 }
 .meaning {font-size:18px; margin-top:1.6vh; color:#42595a}
+
+/* Smaller landscape windows can keep the rule text the full width. */
+@media(min-width:600px) and (max-width:760px) and (max-height:800px) {
+  :is(.rules,.review) {padding-bottom:max(16px,env(safe-area-inset-bottom,0px))}
+  :is(.rules,.review) header {padding-block:6px}
+  :is(.rules,.review) .story {justify-content:center; gap:10px; padding:9px 0}
+  .cover {height:clamp(48px,10dvh,82px)}
+  .cover strong {bottom:50%; transform:translate(-50%,50%); font-size:18px; padding:4px 14px}
+  .guide-copy ul {gap:6px; margin-top:8px}
+  .guide-copy p,.guide-copy li {line-height:1.32}
+  .guide-copy p {margin-top:3px}
+  .scoring {font-size:18px; padding:6px 0}
+  .rule-actions {padding-top:10px}
+  .rule-actions .primary {min-height:54px; padding-block:8px}
+}
+/* Keep the portrait story in ordinary block flow. Older Safari can place a
+   percentage-height cover outside the auto-sized flex/grid story. */
+@media(min-width:600px) and (orientation:portrait) {
+  :is(.rules,.review) .story {display:block; flex:none; padding-block:18px}
+  .cover {width:100%; min-height:0; height:180px; height:clamp(100px,100dvh - 706px,340px); margin-bottom:18px}
+  .cover strong {bottom:14px}
+  .scoring {margin-top:auto}
+  .guide-copy p,.guide-copy li {font-size:clamp(19px,2.55vw,24px)}
+  .guide-copy ul {gap:14px; margin-top:16px}
+}
+/* Keep the previous strike out of the path of the next note on short tablets. */
+@media(min-width:761px) and (min-height:520px) and (max-height:680px) {
+  .game .hit,.game .partner-hit {
+    top:auto; bottom:2px; transform:translateX(-50%); animation:none;
+    font-size:18px; padding:1px 12px; box-shadow:0 0 0 2px white;
+  }
+}

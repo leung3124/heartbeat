@@ -52,6 +52,10 @@ export class Player {
                     throw Error('Incomplete track');
                 return buffer;
             }));
+            // A single decoded song can occupy tens of MB. Keep the current one for
+            // replay and let the offline cache supply the rest on smaller devices.
+            if (typeof navigator !== 'undefined' && (navigator.deviceMemory ?? 8) <= 4)
+                this.cache.clear();
             this.cache.set(id, stems);
             stems.catch(() => { if (this.cache.get(id) === stems)
                 this.cache.delete(id); });

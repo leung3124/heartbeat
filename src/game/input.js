@@ -4,11 +4,16 @@ export function bindPad(button, tap) {
     button.addEventListener('pointerdown', e => {
         if (e.button === 0) {
             e.preventDefault();
-            tap();
+            tap(inputDelay(e));
         }
     });
     button.addEventListener('click', e => { if (e.detail === 0)
-        tap(); });
+        tap(0); });
+}
+// Use queued touch time only when the browser supplies a recent monotonic stamp.
+export function inputDelay(event, now = performance.now()) {
+    const ms = now - event.timeStamp;
+    return event.timeStamp > 0 && ms > 0 && ms <= 150 ? ms / 1000 : 0;
 }
 export function keyboard(tap, pause) {
     window.addEventListener('keydown', event => {

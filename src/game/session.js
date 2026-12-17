@@ -18,15 +18,31 @@ export class Session {
     tap(lane, t) {
         if (t < 0 || t >= this.seconds)
             return;
-        const note = this.notes.filter(n => n.lane === lane && !n.hit && !n.removed &&
-            Math.abs(n.time - t) <= this.track.window + 1e-8)
-            .sort((a, b) => Math.abs(a.time - t) - Math.abs(b.time - t))[0];
+        let note;
+        let best = this.track.window + 1e-8;
+        for (const n of this.notes) {
+            if (n.time > t + best)
+                break;
+            if (n.lane !== lane || n.hit || n.removed)
+                continue;
+            const distance = Math.abs(n.time - t);
+            if (distance <= best && (!note || distance < best)) {
+                note = n;
+                best = distance;
+            }
+        }
         if (note)
             note.hit = true;
         return note;
     }
     load(t) {
-        const tasks = this.notes.filter(n => n.lane !== 2 && !n.removed && n.time <= t).length;
+        let tasks = 0;
+        for (const n of this.notes) {
+            if (n.time > t)
+                break;
+            if (n.lane !== 2 && !n.removed)
+                tasks++;
+        }
         const scale = originalLength / this.seconds;
         return workload(t * scale, tasks * scale, this.shared.size > 0);
     }
